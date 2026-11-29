@@ -1,0 +1,363 @@
+# NFL Ratings Methodology Log
+
+Tracks every modeling decision tested, the result, and the rationale.
+Used to revisit decisions as more seasons accumulate.
+
+---
+
+## Validation Framework
+
+**Design:** within-season train/holdout split  
+**Train:** weeks 1–13 of each season  
+**Holdout:** weeks 14–17 of each season  
+**Primary metric:** Pearson r between train-period adjusted EPA and holdout raw EPA per play  
+**Averaged across:** all available seasons (currently 16 seasons: 2010–2025)  
+**Seasons used:** 2010–2025 (regular season only)
+
+**Rationale for within-season split over cross-season:**  
+Year-to-year roster and coaching changes introduce noise unrelated to measurement quality.  
+Holding the team constant (within-season) gives a cleaner test of whether a modeling  
+choice improves signal extraction.
+
+**Dependent variable:** holdout raw EPA per play (unfiltered — all valid offense/defense plays)  
+This is the most direct measurement of team execution and avoids circularity with any  
+play-filtering choices in the train-period metric.
+
+---
+
+## Metric Structure
+
+| Tier | Columns | Description |
+|------|---------|-------------|
+| Raw | `off_epa_raw`, `def_epa_raw`, `total_raw` | Actual EPA per play — no adjustments. Truly descriptive. |
+| Predictive (base) | `off_pred_epa`, `def_pred_epa`, `total_pred` | Opponent-adjusted, all plays, no shrinkage |
+| Predictive (optimized) | `off_pass_tuned`, `def_tuned`, `total_pred_opt` | Base + shrinkage + grid-searched composite weights |
+
+**Key design decision (2026-11-28):**  
+Raw EPA is the descriptive metric. Everything opponent-adjusted is predictive by nature —  
+its validity is tested against future (holdout) performance, not same-season record.  
+Trying to call opponent-adjusted EPA "descriptive" creates a conceptual contradiction  
+because opponent adjustment is an inference about latent team quality, not a description  
+of outcomes.
+
+---
+
+## Baseline Results (2026-11-28)
+
+Train: weeks 1–13 → holdout: weeks 14–17, averaged over 2010–2025.
+
+| Variant | Off r | Def r | Notes |
+|---------|-------|-------|-------|
+| Raw EPA (no opp adj) | 0.515 | 0.311 | Naive baseline |
+| Opp-adjusted, GT included | **0.518** | **0.332** | Current model |
+| Opp-adjusted, GT excluded | 0.518 | 0.331 | Old approach |
+
+**Takeaway:** Opponent adjustment helps defense meaningfully (+0.021 r) but barely helps  
+offense (+0.003 r). Garbage time exclusion provides no benefit — plays in blowouts carry  
+real signal about team quality.
+
+---
+
+## Adjustment Categories — Tests Planned and Completed
+
+---
+
+### 1. Garbage Time
+
+**Question:** Should plays in blowout situations be downweighted or excluded?
+
+**Definition used (historical):**  
+Q4 or OT, last 5 minutes, score margin > 28 points.
+
+**Status:** Initial binary test completed. Continuous weighting not yet tested.
+
+| Variant | Off r | Def r | Status | Winner? |
+|---------|-------|-------|--------|---------|
+| `gt_1.0` — full weight (baseline) | 0.518 | 0.332 | ✅ Tested | **Yes** |
+| `gt_binary_excl` — hard exclude (28pt, Q4, 5min) | 0.518 | 0.331 | ✅ Tested | No |
+| `gt_0.75` — 75% weight on garbage plays | — | — | Planned | — |
+| `gt_0.5` — 50% weight | — | — | Planned | — |
+| `gt_0.25` — 25% weight | — | — | Planned | — |
+| `gt_continuous` — smooth decay: `exp(-score_diff² / k)` | — | — | Planned | — |
+| `gt_margin_17` — same time/quarter, 17pt threshold | — | — | Planned | — |
+| `gt_margin_21` — 21pt threshold | — | — | Planned | — |
+| `gt_margin_24` — 24pt threshold | — | — | Planned | — |
+
+**Implementation:** Use `weights` argument in `fixest::feols()`.  
+**To revisit:** May matter more once play-level calibration is added (see §6).
+
+---
+
+### 2. Fumble Luck Normalization
+
+**Question:** Fumble recovery is ~50% random. Should we normalize for it?
+
+**Core insight:** A fumble lost and a fumble recovered tell us nearly identical things about  
+team quality in a predictive context. Actual recovery outcome is largely luck.
+
+**Method:** Replace actual fumble EPA with expected fumble EPA = `(actual_epa × recovery_rate) + (no_fumble_epa × (1 - recovery_rate))`. Effectively, if recovery rate is 50%, the fumble is worth half the actual outcome.
+
+| Variant | Off r | Def r | Status | Winner? |
+|---------|-------|-------|--------|---------|
+| `fum_none` — actual outcomes (baseline) | 0.518 | 0.332 | ✅ Tested | — |
+| `fum_flat_50` — 50/50 recovery, type-specific conditional EPAs | 0.520 | 0.340 | ✅ Tested | — |
+| `fum_by_type` — empirical per-type recovery rates | 0.520 | 0.340 | ✅ Tested | **Yes** |
+
+**Result:** Both fumble variants improve the baseline (+0.002 off, +0.008 def). By-type marginally  
+better on defense; identical offense. `fum_by_type` is the winner.
+
+**Method:** Replace actual EPA on fumble plays with expected EPA:  
+`expected_epa = epa_saved × p_recover + epa_lost × (1 - p_recover)`  
+Applied regardless of actual outcome — the fumble act is penalized, not the recovery luck.
+
+**Fumble types and constants (from full 2010–2025, 10,723 plays):**
+
+| Type | n | p_recover | epa_saved | epa_lost | expected_epa |
+|---|---|---|---|---|---|
+| rush_carry | 3,579 | 56.4% | -0.685 | -4.280 | -2.252 |
+| sack_strip | 2,782 | 48.1% | -1.250 | -4.450 | -2.910 |
+| pass_reception | 2,189 | 47.6% | +0.484 | -3.420 | -1.562 |
+| qb_scramble | 184 | 56.5% | +0.233 | -3.210 | -1.264 |
+
+Year-to-year r(fumble_lost_rate) = **0.085** — confirms recovery is random noise.
+
+**To revisit:** More seasons = more stable per-type recovery rates. Special teams  
+fumbles (punt/kick return) handled separately in ST model.
+
+---
+
+### 3. Interception Regression
+
+**Question:** Some INTs are essentially random (Hail Marys, end-of-half heaves). Should we  
+normalize for INT luck the same way we normalize for fumble luck?
+
+| Variant | Off r | Def r | Status | Winner? |
+|---------|-------|-------|--------|---------|
+| `int_none` — actual outcomes (baseline) | 0.518 | 0.332 | ✅ Baseline | — |
+| `int_flat_regress` — regress all INT EPA toward league mean | — | — | Planned | — |
+| `int_excl_desperation` — strip end-of-half / trailing-late throws | — | — | Planned | — |
+| `int_by_down_distance` — different regression by down/distance | — | — | Planned | — |
+
+---
+
+### 4. Play-Level EPA Calibration
+
+**Question:** EPA is non-linear in field position. A breakaway run from your own 20 generates  
+more EPA than the identical breakaway from your own 40, purely because starting expected  
+points are lower. This over-values big plays that happen to start in worse field position  
+and under-values the same quality plays from better field position.
+
+**Also tested:** (a) diminishing returns on run length (a 30-yard run no more predictive  
+than a 20-yard run), (b) air yards vs. YAC separation, (c) sack distance normalization,  
+(d) interception normalization using completion probability.
+
+**Key finding — YAC is predictive:** Discounting the YAC component of pass EPA hurts  
+predictiveness significantly. YAC reflects receiver quality, scheme, and OL run-after-contact  
+that genuinely repeats at the team level. It is NOT noise.
+
+**Key finding — Rush capping: null:** Hard-capping rush EPA at ±3/4/5 had no meaningful  
+effect. EPA already builds in field-position weighting that implicitly handles diminishing  
+returns — a breakaway from your own 5 generates less EPA than the same run from midfield.
+
+**Data:** `air_epa`, `yac_epa`, `xyac_epa` are pre-computed in nflfastR and available for  
+all 16 seasons (2010–2025). `cp` (completion probability) is also available for all 16 seasons.
+
+| Variant | Off r | Def r | Status | Winner? |
+|---------|-------|-------|--------|---------|
+| `play_actual` — raw EPA (baseline) | 0.518 | 0.332 | ✅ Tested | — |
+| `rush_cap_3` — cap rush EPA at ±3 | 0.518 | 0.334 | ✅ Tested | No |
+| `rush_cap_4` — cap rush EPA at ±4 | 0.517 | 0.333 | ✅ Tested | No |
+| `rush_cap_5` — cap rush EPA at ±5 | 0.518 | 0.333 | ✅ Tested | No |
+| `sack_norm` — normalize sack EPA to avg (-1.45) | 0.515 | 0.340 | ✅ Tested | Def only |
+| `int_cp` — blend INT EPA with expected via cp | 0.512 | 0.335 | ✅ Tested | No |
+| `yac_disc_50` — discount YAC by 50% | 0.472 | 0.307 | ✅ Tested | No |
+| `yac_expected` — replace YAC with xyac_epa | 0.328 | 0.241 | ✅ Tested | No |
+| `yac_disc_0` — air yards only | 0.306 | 0.198 | ✅ Tested | No |
+
+**Combined: fum_type + sack_norm:**
+| Variant | Off r | Def r | Off Δ | Def Δ | Winner? |
+|---------|-------|-------|-------|-------|---------|
+| `fum_sack` — fumble by-type + sack norm | 0.516 | **0.343** | -0.002 | **+0.011** | **Yes (defense)** |
+
+**Sack EPA constants (from 2010–2025):** mean sack EPA = -1.45. Normalization replaces  
+each sack's EPA with this league average — sack happened = same defensive signal  
+regardless of how many yards the QB was driven back.
+
+**Decision:** `fum_sack` (fumble by-type + sack normalization) is the winner for overall  
+ratings. Use `fum_type` alone for offense-only analysis (fumble by-type alone is better  
+for offense: 0.520 vs 0.516 for the combined variant).
+
+**Note on YAC:** This is a meaningful finding worth documenting. Future work might test  
+whether *individual* YAC metrics (broken tackle rate, scheme-based YAC models) can further  
+separate skill from luck within the YAC component.
+
+---
+
+### 5. Score Differential Continuous Weighting
+
+**Question:** Generalization of garbage time — should all plays be weighted by how  
+competitive the game state is, not just extreme blowout situations?
+
+| Variant | Off r | Def r | Status | Winner? |
+|---------|-------|-------|--------|---------|
+| `sd_none` — equal weight (baseline) | 0.518 | 0.332 | ✅ Baseline | — |
+| `sd_soft` — weight = `1 / (1 + abs(score_diff) / 14)` | — | — | Planned | — |
+| `sd_wpa_proxy` — weight by win probability at snap | — | — | Planned | — |
+
+---
+
+### 6. Down/Distance Weighting
+
+**Question:** Are some downs more informative about team quality than others?  
+3rd down conversion is often cited as a leading indicator.
+
+| Variant | Off r | Def r | Status | Winner? |
+|---------|-------|-------|--------|---------|
+| `down_equal` — equal weight (baseline) | 0.518 | 0.332 | ✅ Baseline | — |
+| `down_3rd_up` — 2× weight on 3rd down | — | — | Planned | — |
+| `down_no_1st` — 0.5× weight on 1st down | — | — | Planned | — |
+
+---
+
+### 7. Penalty Play Handling
+
+**Question:** Defensive penalties (DPI, holding) inflate offensive EPA in ways that  
+may not repeat. Should penalty-driven plays be downweighted?
+
+| Variant | Off r | Def r | Status | Winner? |
+|---------|-------|-------|--------|---------|
+| `pen_keep` — keep all (baseline) | 0.518 | 0.332 | ✅ Baseline | — |
+| `pen_exclude` — exclude plays where primary event is a penalty | — | — | Planned | — |
+| `pen_half` — 0.5× weight on penalty plays | — | — | Planned | — |
+
+---
+
+### 8. Shrinkage Calibration
+
+**Question:** Ridge shrinkage constants (k) currently calibrated from year-to-year  
+autocorrelation. Would k values optimized directly on the within-season holdout perform better?
+
+| Variant | Off r | Def r | Status | Winner? |
+|---------|-------|-------|--------|---------|
+| `shrink_ytoy` — k from YtoY persistence (current) | 0.518 | 0.332 | ✅ Baseline | — |
+| `shrink_holdout` — k from holdout optimization | — | — | Planned | — |
+| `shrink_sweep` — sweep k per component | — | — | Planned | — |
+
+---
+
+### 9. Composite Weighting
+
+**Question:** Are the grid-searched pass/rush/def/ST weights optimal?
+
+| Variant | Off r | Def r | Status | Winner? |
+|---------|-------|-------|--------|---------|
+| `weights_current` — grid search result | 0.518 | 0.332 | ✅ Baseline | — |
+| `weights_pass_only` — pure pass EPA | — | — | Planned | — |
+| `weights_no_rush` — test if rush adds anything | — | — | Planned | — |
+| `weights_no_st` — test if ST adds anything | — | — | Planned | — |
+
+---
+
+---
+
+### 10. xEPA — Situation-Neutral EPA (Exploratory Analysis, 2026-11-28)
+
+**Question:** Is field-position-stripped EPA (xEPA) more predictive of future team performance
+than raw EPA? Can a smooth GAM curve further improve predictiveness over discrete buckets?
+
+**What xEPA is:**  
+xEPA is the league-average EPA for plays with the same (phase, down, ydstogo_bin, yards_bin)
+across ALL field positions. It answers: "given this exact play outcome on this down/distance,
+what EPA would the average team have generated?" — stripping field-position leverage and
+leaving pure execution signal.
+
+Formally: for a play with phase p, down d, ydstogo bin y, yards gained bin g:  
+`xepa = E[EPA | phase=p, down=d, ydstogo_bin=y, yards_bin=g]` (league-wide average, all field positions)
+
+The complement — `epa − xepa` — is the **field-position premium**: how much more EPA
+the play generated than average due to *where* it happened, not what happened.
+
+**Zone analysis (field-position leverage):**  
+Computed zone-level holdout correlations (10 field-position zones, own goalline to opp goalline).
+In every zone, raw EPA (r_raw) > field-position-normalized EPA (r_norm).
+
+| Zone | Off r_raw | Off r_norm | Δ |
+|------|-----------|------------|---|
+| own 21–30 | **0.342** | 0.267 | −0.075 |
+| own 31–40 | 0.321 | 0.251 | −0.070 |
+| opp 41–50 | 0.318 | 0.256 | −0.066 |
+| opp 1–10 (red zone) | 0.191 | 0.161 | −0.030 |
+
+Normalization hurts most in mid-own territory; hurts least in the red zone.
+
+**Conclusion from zone analysis:**  
+Field position is not noise — it is genuine signal. Teams that consistently operate in
+favorable field position earn that field position through sustained drives and turnover
+differential. Stripping it out removes real team quality signal.
+
+**xEPA vs. raw EPA — full holdout test:**
+
+| Metric | Off r | Def r | Δ off | Δ def |
+|--------|-------|-------|-------|-------|
+| Raw EPA | **0.515** | 0.337 | — | — |
+| Bucket xEPA | 0.498 | 0.332 | −0.017 | −0.005 |
+| Smooth xEPA (GAM) | 0.496 | 0.331 | −0.019 | −0.006 |
+
+**Buckets used:**  
+`ydstogo_bin`: 1-3, 4-6, 7-10, 11-15, 16+ (5 bins)  
+`yards_bin`: <−5, −5to−2, −1to2, 3-5, 6-8, 9-12, 13-19, 20+ (8 bins)  
+Averaged over 2010–2025 regular season, weeks 1–13 → 14–17 holdout.
+
+**GAM smoothing test:**  
+Fit `mgcv::gam(epa ~ s(yards_gained, bs="cr", k=12))` within each (down, ydstogo_bin) stratum
+using fine yard bins (23 buckets: 1-yard bins from 0–10, 2-yard up to ±4/14, then 3-yard, then 5-yard).
+Smooth curves confirm real EPA structure: inflection at first-down threshold (especially sharp on 3rd),
+monotone rise on 1st/2nd, negative-to-positive crossover around 4–5 yards on 1st-and-10.
+
+Smoothing **does not improve** predictiveness — smooth xEPA (0.496) ≈ bucket xEPA (0.498).
+The gap vs. raw EPA is not an artifact of bucket boundaries; it reflects genuine field-position signal.
+
+**Defense note:**  
+xEPA is marginally better than raw EPA for defense (+0.008r for bucket xEPA). This makes
+sense: opponents' starting field position is partly driven by special teams luck (opponent
+punter quality, return units), which is less repeatable than the defensive coverage and
+pressure that shows up in drive outcomes. Field position in front of the defense contains
+more noise than field position for the offense.
+
+**Comparison to published work:**  
+Football Outsiders DVOA is the closest published precedent — it normalizes each play against
+league-average performance in the same down/distance/field-zone situation. DVOA claims to
+outpredict raw stats, but those comparisons use win-loss records or points scored as the
+outcome, not EPA. No published work directly tests raw EPA vs. situation-neutral EPA for
+team-level holdout predictiveness. The finding that raw EPA beats xEPA for offense (but not
+defense) appears to be an original empirical result. It runs counter to DVOA's design
+philosophy; the reconciliation is that DVOA's field-position adjustment removes signal
+that DVOA's designers apparently treated as noise.
+
+**Takeaways for the model:**
+- Raw EPA (or opponent-adjusted raw EPA) is the right foundation for the offensive model.
+  xEPA for offense would be a step backward.
+- For defense, xEPA is marginally better, but the gain is small (+0.008r). Not worth the
+  added complexity of maintaining a situation-lookup table in the production pipeline.
+- **Do not normalize for field position** anywhere in the ratings pipeline.
+- xEPA curves (GAM-smoothed) are a useful diagnostic: they show the EPA structure for
+  any down/distance situation. See `analysis/xepa_chart.html` for the interactive visualization.
+
+**Status:** Exploratory analysis complete. No production pipeline changes recommended.
+
+---
+
+## Open Questions / Future Revisits
+
+- **Garbage time threshold:** 28-point margin is very conservative. With more seasons, test  
+  whether a lower threshold (17, 21, 24 points) combined with continuous weighting outperforms.
+- **Per-type fumble recovery rates:** Need a full-season estimate from 2010–2025. Revisit  
+  when we have 20+ seasons to get more stable per-type rates.
+- **xEPA for defense (revisit):** xEPA beat raw EPA for defense by +0.008r. The gain is small
+  and not worth pipeline complexity today, but worth re-testing if the defense model stalls.
+  Mechanically: build a situation lookup from the full dataset and join before aggregation.
+- **CPOE vs. xEPA for passes:** CPOE (completion % over expected) is widely available from  
+  nflfastR. Could use it directly rather than building from scratch. Unlike the xEPA test,
+  CPOE normalizes for target difficulty rather than field position — a different question.
+- **Interaction effects:** Some adjustments may interact (e.g., garbage time weighting + play  
+  capping). Test individually first, then test combined winner.
