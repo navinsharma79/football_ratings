@@ -9,9 +9,9 @@
 # ratings simultaneously — no iterative adjustment needed.
 #
 # Key design choices vs. earlier version:
-#   1. Phase-specific totals: off_adj_epa = offense's actual pass/rush-weighted
-#      combination of off_adj_pass + off_adj_rush. def_adj_epa = league-average
-#      weighted combination of def_adj_pass + def_adj_rush. This removes the
+#   1. Phase-specific totals: off_pred_epa = offense's actual pass/rush-weighted
+#      combination of off_pred_pass + off_pred_rush. def_pred_epa = league-average
+#      weighted combination of def_pred_pass + def_pred_rush. This removes the
 #      "pass funnel / run funnel" bias where bad pass defenses face more passes
 #      (inflating their total EPA allowed) and skewing the combined defensive FE.
 #
@@ -28,7 +28,7 @@
 #
 # Inputs:  data/processed/pbp_clean.parquet
 #          data/raw/schedules.parquet
-# Outputs: data/processed/adj_ratings_season.parquet
+# Outputs: data/processed/pred_ratings_season.parquet
 # =============================================================================
 
 library(tidyverse)
@@ -63,6 +63,25 @@ K_RIDGE_RUSH <-  70L
 K_RIDGE_ST   <-  30L
 
 # =============================================================================
+# Fumble and sack normalization constants (from 2010–2025, full dataset)
+#
+# Fumble expected EPA = p_recover × epa_saved + (1 − p_recover) × epa_lost
+# Removes recovery luck while preserving the signal that a fumble occurred.
+#
+# Sack mean EPA: used for defense-side sack depth normalization only.
+# A sack's depth (how many yards back the QB was driven) is offensive signal
+# (QB pocket mobility, OL quality) — kept in epa_off, stripped in epa_def.
+# =============================================================================
+
+FUM_EXP_EPA <- c(
+  rush_carry     = -2.252,  # p=0.564; epa_saved=-0.685, epa_lost=-4.280
+  sack_strip     = -2.910,  # p=0.481; epa_saved=-1.250, epa_lost=-4.450
+  pass_reception = -1.562,  # p=0.476; epa_saved= 0.484, epa_lost=-3.420
+  qb_scramble    = -1.264   # p=0.565; epa_saved= 0.233, epa_lost=-3.210
+)
+SACK_MEAN_EPA <- -1.45
+
+# =============================================================================
 # Load data
 # =============================================================================
 
@@ -89,6 +108,39 @@ fe_tibble <- function(mod, fe_name, col_name) {
   tibble(team = names(fe), !!col_name := fe - mean(fe, na.rm = TRUE))
 }
 
+#' Add epa_off and epa_def variants to a play-level data frame.
+#'
+#' epa_off: fumble recovery luck removed; sack depth preserved (offensive signal)
+#' epa_def: fumble recovery luck removed; non-fumble sack depth normalized to
+#'          league average (defense: a sack is a sack regardless of depth)
+add_epa_variants <- function(d) {
+  d |>
+    mutate(
+      fum_type = case_when(
+        coalesce(fumble, 0L) == 1L & coalesce(sack,         0L) == 1L ~ "sack_strip",
+        coalesce(fumble, 0L) == 1L & coalesce(qb_scramble,  0L) == 1L ~ "qb_scramble",
+        coalesce(fumble, 0L) == 1L & coalesce(pass_attempt, 0L) == 1L ~ "pass_reception",
+        coalesce(fumble, 0L) == 1L & coalesce(rush_attempt, 0L) == 1L ~ "rush_carry",
+        TRUE ~ NA_character_
+      ),
+      fum_xepa = case_when(
+        fum_type == "sack_strip"     ~ FUM_EXP_EPA[["sack_strip"]],
+        fum_type == "qb_scramble"    ~ FUM_EXP_EPA[["qb_scramble"]],
+        fum_type == "pass_reception" ~ FUM_EXP_EPA[["pass_reception"]],
+        fum_type == "rush_carry"     ~ FUM_EXP_EPA[["rush_carry"]],
+        TRUE ~ NA_real_
+      ),
+      # Offense: replace fumble EPA with expected; keep sack depth as-is
+      epa_off = if_else(!is.na(fum_type), fum_xepa, epa),
+      # Defense: replace fumble EPA with expected AND normalize non-fumble sack depth
+      epa_def = case_when(
+        !is.na(fum_type)             ~ fum_xepa,
+        coalesce(sack, 0L) == 1L     ~ SACK_MEAN_EPA,
+        TRUE                         ~ epa
+      )
+    )
+}
+
 #' Apply ridge shrinkage: FE * n / (n + k), shrinking toward 0
 #' n_col: name of the play-count column in n_df
 apply_ridge <- function(fe_df, col, n_df, n_col, k) {
@@ -107,10 +159,12 @@ adjust_season <- function(season_pbp, season_schedules, szn) {
   cli::cli_alert_info("Adjusting season {szn}...")
 
   # --- Phase filters ---------------------------------------------------------
-
-  pbp_off  <- season_pbp |> filter(epa_valid, !is_garbage, phase %in% c("pass", "rush"))
-  pbp_pass <- pbp_off    |> filter(phase == "pass")
-  pbp_rush <- pbp_off    |> filter(phase == "rush")
+  # All valid plays included; garbage time scaling is a future refinement
+  pbp_off  <- season_pbp |>
+    filter(epa_valid, phase %in% c("pass", "rush")) |>
+    add_epa_variants()
+  pbp_pass <- pbp_off |> filter(phase == "pass")
+  pbp_rush <- pbp_off |> filter(phase == "rush")
   pbp_st   <- season_pbp |> filter(epa_valid, phase == "special_teams")
 
   if (nrow(pbp_off) < 100) {
@@ -156,13 +210,13 @@ adjust_season <- function(season_pbp, season_schedules, szn) {
     summarise(n_st_def = n(), .groups = "drop")
 
   # League-average pass/rush split (used to weight defense totals)
-  # Removes pass-funnel bias: def_adj_epa is "how good vs a typical game plan"
+  # Removes pass-funnel bias: def_pred_epa is "how good vs a typical game plan"
   league_w_pass <- nrow(pbp_pass) / nrow(pbp_off)
   league_w_rush <- 1 - league_w_pass
 
   # --- Fit models ------------------------------------------------------------
 
-  # mod_all: used only for home-field advantage coefficient
+  # mod_all: raw EPA, used only for home-field advantage coefficient
   mod_all <- tryCatch(
     fixest::feols(epa ~ is_home | posteam + defteam,
                   data = pbp_off, cluster = ~game_id,
@@ -170,16 +224,31 @@ adjust_season <- function(season_pbp, season_schedules, szn) {
     error = function(e) { cli::cli_alert_warning("mod_all failed: {e$message}"); NULL }
   )
 
-  # Phase-specific models: team ratings come from these
-  mod_pass <- tryCatch(
-    fixest::feols(epa ~ is_home | posteam + defteam,
+  # Separate offense / defense models per phase.
+  # epa_off: fumble luck removed, sack depth kept   → extract posteam FEs
+  # epa_def: fumble luck removed, sack depth normed → extract defteam FEs
+  # (For rush plays epa_off == epa_def since there are no sacks, but we keep
+  #  the pattern consistent so future adjustments only touch the right column.)
+  mod_pass_off <- tryCatch(
+    fixest::feols(epa_off ~ is_home | posteam + defteam,
                   data = pbp_pass, cluster = ~game_id,
                   warn = FALSE, notes = FALSE),
     error = function(e) NULL
   )
-
-  mod_rush <- tryCatch(
-    fixest::feols(epa ~ is_home | posteam + defteam,
+  mod_pass_def <- tryCatch(
+    fixest::feols(epa_def ~ is_home | posteam + defteam,
+                  data = pbp_pass, cluster = ~game_id,
+                  warn = FALSE, notes = FALSE),
+    error = function(e) NULL
+  )
+  mod_rush_off <- tryCatch(
+    fixest::feols(epa_off ~ is_home | posteam + defteam,
+                  data = pbp_rush, cluster = ~game_id,
+                  warn = FALSE, notes = FALSE),
+    error = function(e) NULL
+  )
+  mod_rush_def <- tryCatch(
+    fixest::feols(epa_def ~ is_home | posteam + defteam,
                   data = pbp_rush, cluster = ~game_id,
                   warn = FALSE, notes = FALSE),
     error = function(e) NULL
@@ -195,42 +264,44 @@ adjust_season <- function(season_pbp, season_schedules, szn) {
   } else NULL
 
   # --- Extract FEs with ridge shrinkage --------------------------------------
+  # Offense FEs come from _off models (sack depth preserved).
+  # Defense FEs come from _def models (sack depth normalized to league avg).
 
-  # Offense pass (shrink by pass plays this offense ran)
-  off_pass_fe <- fe_tibble(mod_pass, "posteam", "off_adj_pass") |>
-    apply_ridge("off_adj_pass", off_counts, "n_pass", K_RIDGE_PASS)
+  # Offense pass
+  off_pass_fe <- fe_tibble(mod_pass_off, "posteam", "off_pred_pass") |>
+    apply_ridge("off_pred_pass", off_counts, "n_pass", K_RIDGE_PASS)
 
   # Offense rush
-  off_rush_fe <- fe_tibble(mod_rush, "posteam", "off_adj_rush") |>
-    apply_ridge("off_adj_rush", off_counts, "n_rush", K_RIDGE_RUSH)
+  off_rush_fe <- fe_tibble(mod_rush_off, "posteam", "off_pred_rush") |>
+    apply_ridge("off_pred_rush", off_counts, "n_rush", K_RIDGE_RUSH)
 
   # Defense pass (sign-flip: higher = better defense)
-  def_pass_fe <- fe_tibble(mod_pass, "defteam", "def_adj_pass_raw") |>
-    apply_ridge("def_adj_pass_raw", def_counts, "n_pass_def", K_RIDGE_PASS) |>
-    mutate(def_adj_pass = -def_adj_pass_raw) |>
-    select(-def_adj_pass_raw)
+  def_pass_fe <- fe_tibble(mod_pass_def, "defteam", "def_pred_pass_raw") |>
+    apply_ridge("def_pred_pass_raw", def_counts, "n_pass_def", K_RIDGE_PASS) |>
+    mutate(def_pred_pass = -def_pred_pass_raw) |>
+    select(-def_pred_pass_raw)
 
   # Defense rush
-  def_rush_fe <- fe_tibble(mod_rush, "defteam", "def_adj_rush_raw") |>
-    apply_ridge("def_adj_rush_raw", def_counts, "n_rush_def", K_RIDGE_RUSH) |>
-    mutate(def_adj_rush = -def_adj_rush_raw) |>
-    select(-def_adj_rush_raw)
+  def_rush_fe <- fe_tibble(mod_rush_def, "defteam", "def_pred_rush_raw") |>
+    apply_ridge("def_pred_rush_raw", def_counts, "n_rush_def", K_RIDGE_RUSH) |>
+    mutate(def_pred_rush = -def_pred_rush_raw) |>
+    select(-def_pred_rush_raw)
 
   # ST possession + coverage
-  st_poss <- fe_tibble(mod_st, "posteam", "st_adj_poss") |>
-    apply_ridge("st_adj_poss", st_off_counts, "n_st_off", K_RIDGE_ST)
+  st_poss <- fe_tibble(mod_st, "posteam", "st_pred_poss") |>
+    apply_ridge("st_pred_poss", st_off_counts, "n_st_off", K_RIDGE_ST)
 
-  st_cov <- fe_tibble(mod_st, "defteam", "st_adj_cov_raw") |>
-    apply_ridge("st_adj_cov_raw", st_def_counts, "n_st_def", K_RIDGE_ST) |>
-    mutate(st_adj_cov = -st_adj_cov_raw) |>
-    select(-st_adj_cov_raw)
+  st_cov <- fe_tibble(mod_st, "defteam", "st_pred_cov_raw") |>
+    apply_ridge("st_pred_cov_raw", st_def_counts, "n_st_def", K_RIDGE_ST) |>
+    mutate(st_pred_cov = -st_pred_cov_raw) |>
+    select(-st_pred_cov_raw)
 
-  # --- OLD approach FEs (from mod_all, no shrinkage) for comparison ----------
+  # --- OLD approach FEs (from mod_all / raw EPA, no shrinkage) for comparison
 
-  off_all_fe <- fe_tibble(mod_all, "posteam", "off_adj_epa_pooled")
-  def_all_fe <- fe_tibble(mod_all, "defteam", "def_adj_epa_pooled_raw") |>
-    mutate(def_adj_epa_pooled = -def_adj_epa_pooled_raw) |>
-    select(-def_adj_epa_pooled_raw)
+  off_all_fe <- fe_tibble(mod_all, "posteam", "off_pred_epa_pooled")
+  def_all_fe <- fe_tibble(mod_all, "defteam", "def_pred_epa_pooled_raw") |>
+    mutate(def_pred_epa_pooled = -def_pred_epa_pooled_raw) |>
+    select(-def_pred_epa_pooled_raw)
 
   # Home field advantage from mod_all
   hfa <- if (!is.null(mod_all)) coef(mod_all)["is_home"] else NA_real_
@@ -260,37 +331,37 @@ adjust_season <- function(season_pbp, season_schedules, szn) {
       # Offense total: weighted by this team's actual pass/rush split.
       # An offense that passes 65% of the time gets 65% weight on their
       # pass rating, correctly reflecting their game plan.
-      off_adj_epa = coalesce(w_pass, league_w_pass) * coalesce(off_adj_pass, 0) +
-                   coalesce(w_rush, league_w_rush) * coalesce(off_adj_rush, 0),
+      off_pred_epa = coalesce(w_pass, league_w_pass) * coalesce(off_pred_pass, 0) +
+                   coalesce(w_rush, league_w_rush) * coalesce(off_pred_rush, 0),
 
       # Defense total: weighted by league-average pass/rush split.
       # Removes pass-funnel/run-funnel bias — evaluates every defense against
       # the same "standard" offensive game plan.
-      def_adj_epa = league_w_pass * coalesce(def_adj_pass, 0) +
-                   league_w_rush  * coalesce(def_adj_rush, 0),
+      def_pred_epa = league_w_pass * coalesce(def_pred_pass, 0) +
+                   league_w_rush  * coalesce(def_pred_rush, 0),
 
       # ST: average of possession and coverage sides
-      st_adj_epa = rowMeans(
-        cbind(coalesce(st_adj_poss, 0), coalesce(st_adj_cov, 0)),
+      st_pred_epa = rowMeans(
+        cbind(coalesce(st_pred_poss, 0), coalesce(st_pred_cov, 0)),
         na.rm = TRUE
       ),
 
-      total_adj_epa = off_adj_epa + def_adj_epa + (0.5 * st_adj_epa),
+      total_pred_epa = off_pred_epa + def_pred_epa + (0.5 * st_pred_epa),
 
       # --- Old approach (pooled, no shrinkage) for comparison -----------------
-      total_adj_epa_pooled = coalesce(off_adj_epa_pooled, 0) +
-                             coalesce(def_adj_epa_pooled, 0) +
-                             (0.5 * coalesce(st_adj_epa, 0))
+      total_pred_epa_pooled = coalesce(off_pred_epa_pooled, 0) +
+                             coalesce(def_pred_epa_pooled, 0) +
+                             (0.5 * coalesce(st_pred_epa, 0))
     ) |>
     select(
       season, team, hfa,
       # New phase-specific, ridge-shrunk ratings
-      off_adj_epa, off_adj_pass, off_adj_rush,
-      def_adj_epa, def_adj_pass, def_adj_rush,
-      st_adj_poss, st_adj_cov, st_adj_epa,
-      total_adj_epa,
+      off_pred_epa, off_pred_pass, off_pred_rush,
+      def_pred_epa, def_pred_pass, def_pred_rush,
+      st_pred_poss, st_pred_cov, st_pred_epa,
+      total_pred_epa,
       # Old pooled ratings for comparison
-      off_adj_epa_pooled, def_adj_epa_pooled, total_adj_epa_pooled
+      off_pred_epa_pooled, def_pred_epa_pooled, total_pred_epa_pooled
     )
 
   ratings
@@ -362,14 +433,14 @@ val <- all_ratings |>
 cli::cli_h2("New approach — phase-weighted totals + ridge shrinkage")
 val |>
   summarise(
-    r_total   = cor(total_adj_epa,  win_pct, use = "complete.obs"),
-    r_offense = cor(off_adj_epa,    win_pct, use = "complete.obs"),
-    r_defense = cor(def_adj_epa,    win_pct, use = "complete.obs"),
-    r_st      = cor(st_adj_epa,     win_pct, use = "complete.obs"),
-    r_pass    = cor(off_adj_pass,   win_pct, use = "complete.obs"),
-    r_rush    = cor(off_adj_rush,   win_pct, use = "complete.obs"),
-    r_def_pass = cor(def_adj_pass,  win_pct, use = "complete.obs"),
-    r_def_rush = cor(def_adj_rush,  win_pct, use = "complete.obs")
+    r_total   = cor(total_pred_epa,  win_pct, use = "complete.obs"),
+    r_offense = cor(off_pred_epa,    win_pct, use = "complete.obs"),
+    r_defense = cor(def_pred_epa,    win_pct, use = "complete.obs"),
+    r_st      = cor(st_pred_epa,     win_pct, use = "complete.obs"),
+    r_pass    = cor(off_pred_pass,   win_pct, use = "complete.obs"),
+    r_rush    = cor(off_pred_rush,   win_pct, use = "complete.obs"),
+    r_def_pass = cor(def_pred_pass,  win_pct, use = "complete.obs"),
+    r_def_rush = cor(def_pred_rush,  win_pct, use = "complete.obs")
   ) |>
   mutate(across(everything(), \(x) round(x, 3))) |>
   print()
@@ -377,9 +448,9 @@ val |>
 cli::cli_h2("Old approach — pooled mod_all, no shrinkage")
 val |>
   summarise(
-    r_total   = cor(total_adj_epa_pooled, win_pct, use = "complete.obs"),
-    r_offense = cor(off_adj_epa_pooled,   win_pct, use = "complete.obs"),
-    r_defense = cor(def_adj_epa_pooled,   win_pct, use = "complete.obs")
+    r_total   = cor(total_pred_epa_pooled, win_pct, use = "complete.obs"),
+    r_offense = cor(off_pred_epa_pooled,   win_pct, use = "complete.obs"),
+    r_defense = cor(def_pred_epa_pooled,   win_pct, use = "complete.obs")
   ) |>
   mutate(across(everything(), \(x) round(x, 3))) |>
   print()
@@ -388,14 +459,14 @@ cli::cli_h2("Improvement (new - old)")
 tibble(
   metric    = c("total", "offense", "defense"),
   new_r     = c(
-    cor(val$total_adj_epa,       val$win_pct, use = "complete.obs"),
-    cor(val$off_adj_epa,         val$win_pct, use = "complete.obs"),
-    cor(val$def_adj_epa,         val$win_pct, use = "complete.obs")
+    cor(val$total_pred_epa,       val$win_pct, use = "complete.obs"),
+    cor(val$off_pred_epa,         val$win_pct, use = "complete.obs"),
+    cor(val$def_pred_epa,         val$win_pct, use = "complete.obs")
   ),
   old_r     = c(
-    cor(val$total_adj_epa_pooled, val$win_pct, use = "complete.obs"),
-    cor(val$off_adj_epa_pooled,   val$win_pct, use = "complete.obs"),
-    cor(val$def_adj_epa_pooled,   val$win_pct, use = "complete.obs")
+    cor(val$total_pred_epa_pooled, val$win_pct, use = "complete.obs"),
+    cor(val$off_pred_epa_pooled,   val$win_pct, use = "complete.obs"),
+    cor(val$def_pred_epa_pooled,   val$win_pct, use = "complete.obs")
   )
 ) |>
   mutate(
@@ -408,8 +479,8 @@ tibble(
 # Top/bottom sanity check
 cli::cli_h2("Top 10 team-seasons (new ratings)")
 all_ratings |>
-  slice_max(total_adj_epa, n = 10) |>
-  select(season, team, off_adj_epa, def_adj_epa, st_adj_epa, total_adj_epa, win_pct) |>
+  slice_max(total_pred_epa, n = 10) |>
+  select(season, team, off_pred_epa, def_pred_epa, st_pred_epa, total_pred_epa, win_pct) |>
   mutate(across(where(is.numeric), \(x) round(x, 3))) |>
   print()
 
@@ -428,8 +499,8 @@ cli::cli_h1("Writing output")
 
 arrow::write_parquet(
   all_ratings,
-  file.path(PROC_DIR, "adj_ratings_season.parquet")
+  file.path(PROC_DIR, "pred_ratings_season.parquet")
 )
-cli::cli_alert_success("Wrote adj_ratings_season.parquet")
+cli::cli_alert_success("Wrote pred_ratings_season.parquet")
 
 cli::cli_alert_success("Opponent adjustment complete.")

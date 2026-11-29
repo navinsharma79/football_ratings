@@ -175,17 +175,30 @@ all 16 seasons (2010–2025). `cp` (completion probability) is also available fo
 | `yac_disc_0` — air yards only | 0.306 | 0.198 | ✅ Tested | No |
 
 **Combined: fum_type + sack_norm:**
-| Variant | Off r | Def r | Off Δ | Def Δ | Winner? |
-|---------|-------|-------|-------|-------|---------|
-| `fum_sack` — fumble by-type + sack norm | 0.516 | **0.343** | -0.002 | **+0.011** | **Yes (defense)** |
+| Variant | Off r | Def r | Off Δ | Def Δ |
+|---------|-------|-------|-------|-------|
+| `fum_sack` — fumble by-type + sack norm | 0.516 | **0.343** | −0.002 | **+0.011** |
 
-**Sack EPA constants (from 2010–2025):** mean sack EPA = -1.45. Normalization replaces  
-each sack's EPA with this league average — sack happened = same defensive signal  
-regardless of how many yards the QB was driven back.
+**Effect decomposition:**
 
-**Decision:** `fum_sack` (fumble by-type + sack normalization) is the winner for overall  
-ratings. Use `fum_type` alone for offense-only analysis (fumble by-type alone is better  
-for offense: 0.520 vs 0.516 for the combined variant).
+| Component | Off Δ | Def Δ | Why |
+|-----------|-------|-------|-----|
+| Fumble luck normalization | +0.003 | +0.008 | Recovery is ~50% random; normalizing removes noise for both sides |
+| Sack depth normalization | −0.002 | +0.007 | Depth = offensive signal (QB/OL quality); removing it hurts offense, helps defense |
+
+**Decision — split treatment (implemented 2026-11-28):**  
+Run separate EPA transformations for offense and defense models:
+- **Offense** (`epa_off`): fumble luck removed, sack depth **kept** → Off 0.520 (+0.003)  
+- **Defense** (`epa_def`): fumble luck removed, sack depth **normalized to −1.45** → Def 0.343 (+0.011)
+
+This is the optimal combination. `feols` fits two-way FEs simultaneously, but nothing  
+prevents using different dependent variables for offense vs. defense extraction —  
+`03_opp_adjustments.R` now runs four models per season: `mod_pass_off`, `mod_pass_def`,  
+`mod_rush_off`, `mod_rush_def`. Offense FEs come from `_off` models; defense FEs from `_def`.
+
+**Sack EPA constants (from 2010–2025):** mean sack EPA = −1.45. Applied to non-fumble  
+sacks for defense only: sack happened = same defensive signal regardless of how many  
+yards the QB was driven back.
 
 **Note on YAC:** This is a meaningful finding worth documenting. Future work might test  
 whether *individual* YAC metrics (broken tackle rate, scheme-based YAC models) can further  
