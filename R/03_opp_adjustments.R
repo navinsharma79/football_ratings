@@ -75,11 +75,23 @@ K_RIDGE_ST   <-  30L
 
 FUM_EXP_EPA <- c(
   rush_carry     = -2.252,  # p=0.564; epa_saved=-0.685, epa_lost=-4.280
-  sack_strip     = -2.910,  # p=0.481; epa_saved=-1.250, epa_lost=-4.450
+  sack_strip     = -2.910,  # p=0.481; epa_saved=-1.250, epa_lost=-4.450  (defense / fallback)
   pass_reception = -1.562,  # p=0.476; epa_saved= 0.484, epa_lost=-3.420
   qb_scramble    = -1.264   # p=0.565; epa_saved= 0.233, epa_lost=-3.210
 )
 SACK_MEAN_EPA <- -1.45
+
+# Strip sack decomposition for offense:
+#   total EPA = sack_depth_epa + fumble_possession_outcome
+#   possession cost of losing fumble = epa_lost - epa_saved = -4.450 - (-1.250) = -3.200
+#   expected fumble cost (offense) = (1 - p_recover) * (-3.200) = 0.519 * (-3.200) = -1.661
+#   epa_off = sack_depth_epa + expected_fumble_cost
+#           = (epa + fumble_lost * 3.2) - 1.661
+#   Average result ≈ -1.250 + (-1.661) = -2.910 — same mean as FUM_EXP_EPA["sack_strip"],
+#   but now varies with actual sack depth rather than being flat for every strip sack.
+SACK_STRIP_POSSESSION_COST  <- -3.2    # epa_lost - epa_saved = -4.450 - (-1.250)
+SACK_STRIP_P_RECOVER        <-  0.481
+SACK_STRIP_EXP_FUM_COST     <- (1 - SACK_STRIP_P_RECOVER) * SACK_STRIP_POSSESSION_COST  # -1.661
 
 # =============================================================================
 # Load data
@@ -124,19 +136,29 @@ add_epa_variants <- function(d) {
         TRUE ~ NA_character_
       ),
       fum_xepa = case_when(
-        fum_type == "sack_strip"     ~ FUM_EXP_EPA[["sack_strip"]],
+        fum_type == "sack_strip"     ~ FUM_EXP_EPA[["sack_strip"]],  # defense / fallback
         fum_type == "qb_scramble"    ~ FUM_EXP_EPA[["qb_scramble"]],
         fum_type == "pass_reception" ~ FUM_EXP_EPA[["pass_reception"]],
         fum_type == "rush_carry"     ~ FUM_EXP_EPA[["rush_carry"]],
         TRUE ~ NA_real_
       ),
-      # Offense: replace fumble EPA with expected; keep sack depth as-is
-      epa_off = if_else(!is.na(fum_type), fum_xepa, epa),
-      # Defense: replace fumble EPA with expected AND normalize non-fumble sack depth
+      # Offense: preserve sack depth signal on strip sacks; normalize fumble luck only.
+      #   epa_off = sack_depth_epa + expected_fumble_cost
+      #           = (epa + fumble_lost * 3.2) + (-1.661)
+      #   For other fumble types: replace with expected EPA as before.
+      epa_off = case_when(
+        fum_type == "sack_strip" ~
+          epa + coalesce(fumble_lost, 0L) * abs(SACK_STRIP_POSSESSION_COST) + SACK_STRIP_EXP_FUM_COST,
+        !is.na(fum_type)         ~ fum_xepa,
+        TRUE                     ~ epa
+      ),
+      # Defense: normalize both sack depth and fumble luck.
+      #   sack_strip → flat expected EPA (−2.910, based on avg strip-sack depth)
+      #   non-fumble sack → league avg sack EPA (−1.45)
       epa_def = case_when(
-        !is.na(fum_type)             ~ fum_xepa,
-        coalesce(sack, 0L) == 1L     ~ SACK_MEAN_EPA,
-        TRUE                         ~ epa
+        !is.na(fum_type)         ~ fum_xepa,
+        coalesce(sack, 0L) == 1L ~ SACK_MEAN_EPA,
+        TRUE                     ~ epa
       )
     )
 }
