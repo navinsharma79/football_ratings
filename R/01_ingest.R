@@ -1,10 +1,19 @@
 # =============================================================================
 # 01_ingest.R
-# Download and cache NFL play-by-play data from nflfastR (2010-2025)
+# Download and cache NFL play-by-play data from nflfastR (2001-2025)
 #
 # Output: data/raw/pbp_{season}.parquet  (one file per season)
 #         data/raw/schedules.parquet
 #         data/processed/pbp_clean.parquet (all seasons, filtered & enriched)
+#
+# Season split for validation:
+#   Development  : 2001-2020  (all experimentation here)
+#   Validation   : 2021-2022  (spot-check; use sparingly)
+#   Final holdout: 2023-2025  (locked — touch once at project end)
+#
+# Note: some columns (air_yards, cp, air_epa, yac_epa, xyac_epa) are not
+# available before 2006. The clean step handles missing columns gracefully;
+# downstream code using those fields already checks for NA.
 # =============================================================================
 
 library(nflreadr)
@@ -19,7 +28,7 @@ library(cli)
 PROJ_ROOT    <- "//wsl.localhost/FedoraLinux-44/home/navin/football_ratings"
 setwd(PROJ_ROOT)
 
-SEASONS      <- 2010:2025
+SEASONS      <- 2001:2025
 RAW_DIR      <- file.path(PROJ_ROOT, "data", "raw")
 PROC_DIR     <- file.path(PROJ_ROOT, "data", "processed")
 
@@ -182,10 +191,21 @@ KEEP_COLS <- c(
   "kicker_player_id", "kicker_player_name",
   "punter_player_id", "punter_player_name",
 
+  # Fumble
+  "fumble",             # 1 if fumble occurred (regardless of recovery)
+  "fumble_lost",        # 1 if fumble turned over to defense
+
+  # Pass EPA decomposition (nflfastR pre-computed)
+  "air_epa",            # EPA attributable to air yards (snap → target location)
+  "yac_epa",            # EPA attributable to yards after catch
+  "xyac_epa",           # expected YAC EPA given air yards + situation (for YAC normalization)
+
+  # Interception normalization
+  "complete_pass",      # 1 if pass was completed (needed for INT baseline)
+
   # Result
   "yards_gained",
-  "touchdown",
-  "fumble_lost"
+  "touchdown"
 )
 
 load_season <- function(season) {
@@ -232,7 +252,7 @@ clean_all_seasons <- map(SEASONS, function(season) {
       # Two-point conversions: separate analysis
       is_two_pt    = coalesce(two_point_attempt, 0L) == 1,
 
-      # Garbage time flag
+      # Garbage time flag — used by adjusted EPA (descriptive), not raw EPA
       is_garbage   = (
         abs(score_differential) > GARBAGE_SCORE_DIFF &
         qtr >= GARBAGE_QTR &

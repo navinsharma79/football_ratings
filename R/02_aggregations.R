@@ -42,11 +42,11 @@ cli::cli_alert_info("Loaded {nrow(pbp)} plays across seasons {min(pbp$season)}â€
 # Helper: plays valid for each phase
 # =============================================================================
 
-# Offense (pass + rush): exclude garbage time, kneels, spikes, 2-pt, XP
+# Offense (pass + rush): all valid plays, no garbage time filter
+# Raw EPA is unfiltered; garbage time handling belongs in adjusted metrics
 pbp_off <- pbp |>
   filter(
     epa_valid,
-    !is_garbage,
     phase %in% c("pass", "rush")
   )
 
@@ -54,8 +54,7 @@ pbp_off <- pbp |>
 # EPA for defense = negative of offensive EPA (a good defensive play = negative EPA for offense)
 pbp_def <- pbp_off  # same plays, we'll just flip EPA sign when aggregating
 
-# Special teams: all valid ST plays, including garbage time
-# (ST plays rarely happen in garbage time and sample size matters more)
+# Special teams: all valid ST plays
 pbp_st <- pbp |>
   filter(
     epa_valid,

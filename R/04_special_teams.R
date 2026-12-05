@@ -16,12 +16,12 @@
 #                     → punt yards above expected per team per season
 #   3. Kickoff model— expected return start position given kick distance
 #                     → kickoff value above expected per team per season
-#   4. Combine into revised ST ratings, joined back to adj_ratings_season
+#   4. Combine into revised ST ratings, joined back to pred_ratings_season
 #
 # Inputs:  data/processed/pbp_clean.parquet
-#          data/processed/adj_ratings_season.parquet
+#          data/processed/pred_ratings_season.parquet
 # Outputs: data/processed/st_component_ratings.parquet
-#          data/processed/adj_ratings_season_v2.parquet  (with improved ST)
+#          data/processed/pred_ratings_season_v2.parquet  (with improved ST)
 # =============================================================================
 
 library(tidyverse)
@@ -85,7 +85,7 @@ cli::cli_alert_info("INCLUDE_PLAYOFFS = {INCLUDE_PLAYOFFS}")
 
 pbp <- arrow::read_parquet(file.path(PROC_DIR, "pbp_clean.parquet")) |>
   filter(game_type %in% VALID_GAME_TYPES)
-adj <- arrow::read_parquet(file.path(PROC_DIR, "adj_ratings_season.parquet"))
+adj <- arrow::read_parquet(file.path(PROC_DIR, "pred_ratings_season.parquet"))
 
 cli::cli_alert_info("Loaded {nrow(pbp)} plays ({if (INCLUDE_PLAYOFFS) 'REG + playoffs' else 'REG only'})")
 
@@ -658,7 +658,7 @@ st_ratings |>
 cli::cli_h1("6. Updating season ratings with improved ST")
 
 adj_v2 <- adj |>
-  select(-st_adj_poss, -st_adj_cov, -st_adj_epa, -total_adj_epa) |>
+  select(-st_pred_poss, -st_pred_cov, -st_pred_epa, -total_pred_epa) |>
   left_join(
     st_ratings |> select(season, team, st_composite,
                          fg_epa_equiv, punt_epa_equiv,
@@ -667,18 +667,18 @@ adj_v2 <- adj |>
     by = c("season", "team")
   ) |>
   mutate(
-    st_adj_epa    = st_composite,
-    total_adj_epa = off_adj_epa + def_adj_epa + (0.5 * st_adj_epa)
+    st_pred_epa    = st_composite,
+    total_pred_epa = off_pred_epa + def_pred_epa + (0.5 * st_pred_epa)
   )
 
 # Validation
 cor_v2 <- adj_v2 |>
   filter(!is.na(win_pct)) |>
   summarise(
-    r_total   = cor(total_adj_epa, win_pct, use = "complete.obs") |> round(3),
-    r_offense = cor(off_adj_epa,   win_pct, use = "complete.obs") |> round(3),
-    r_defense = cor(def_adj_epa,   win_pct, use = "complete.obs") |> round(3),
-    r_st      = cor(st_adj_epa,    win_pct, use = "complete.obs") |> round(3),
+    r_total   = cor(total_pred_epa, win_pct, use = "complete.obs") |> round(3),
+    r_offense = cor(off_pred_epa,   win_pct, use = "complete.obs") |> round(3),
+    r_defense = cor(def_pred_epa,   win_pct, use = "complete.obs") |> round(3),
+    r_st      = cor(st_pred_epa,    win_pct, use = "complete.obs") |> round(3),
     r_fg      = cor(fg_epa_equiv,  win_pct, use = "complete.obs") |> round(3),
     r_punt    = cor(punt_epa_equiv,win_pct, use = "complete.obs") |> round(3),
     r_ko_kick = cor(ko_kick_equiv, win_pct, use = "complete.obs") |> round(3),
@@ -702,8 +702,8 @@ cli::cli_alert_success("Wrote st_component_ratings.parquet")
 
 arrow::write_parquet(
   adj_v2,
-  file.path(PROC_DIR, "adj_ratings_season_v2.parquet")
+  file.path(PROC_DIR, "pred_ratings_season_v2.parquet")
 )
-cli::cli_alert_success("Wrote adj_ratings_season_v2.parquet")
+cli::cli_alert_success("Wrote pred_ratings_season_v2.parquet")
 
 cli::cli_alert_success("Special teams model complete.")

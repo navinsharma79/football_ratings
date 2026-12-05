@@ -19,7 +19,7 @@
 #   3. Apply regression-to-mean shrinkage calibrated to each component's reliability
 #   4. Validate on held-out seasons (2021–2025)
 #
-# Inputs:  data/processed/adj_ratings_season_v2.parquet
+# Inputs:  data/processed/pred_ratings_season_v2.parquet
 # Outputs: data/processed/final_ratings.parquet
 #          output/ratings/final_ratings_all_seasons.csv
 # =============================================================================
@@ -47,7 +47,7 @@ VAL_SEASONS   <- 2021:2025
 
 cli::cli_h1("Loading data")
 
-ratings_raw <- arrow::read_parquet(file.path(PROC_DIR, "adj_ratings_season_v2.parquet"))
+ratings_raw <- arrow::read_parquet(file.path(PROC_DIR, "pred_ratings_season_v2.parquet"))
 
 # Join raw (unadjusted) EPA + play counts from aggregations
 raw_epa <- arrow::read_parquet(file.path(PROC_DIR, "raw_team_epa_season.parquet")) |>
@@ -85,10 +85,10 @@ ytoy <- ratings |>
   group_by(team) |>
   mutate(
     next_win_pct  = lead(win_pct),
-    next_off_pass = lead(off_adj_pass),
-    next_off_rush = lead(off_adj_rush),
-    next_def_epa  = lead(def_adj_epa),
-    next_st_epa   = lead(st_adj_epa)
+    next_off_pass = lead(off_pred_pass),
+    next_off_rush = lead(off_pred_rush),
+    next_def_epa  = lead(def_pred_epa),
+    next_st_epa   = lead(st_pred_epa)
   ) |>
   ungroup() |>
   filter(!is.na(next_win_pct))
@@ -96,20 +96,20 @@ ytoy <- ratings |>
 ytoy_summary <- ytoy |>
   summarise(
     # Same-season r with win% (descriptive power)
-    same_r_pass  = cor(off_adj_pass,  win_pct,       use = "complete.obs"),
-    same_r_rush  = cor(off_adj_rush,  win_pct,       use = "complete.obs"),
-    same_r_def   = cor(def_adj_epa,   win_pct,       use = "complete.obs"),
-    same_r_st    = cor(st_adj_epa,    win_pct,       use = "complete.obs"),
+    same_r_pass  = cor(off_pred_pass,  win_pct,       use = "complete.obs"),
+    same_r_rush  = cor(off_pred_rush,  win_pct,       use = "complete.obs"),
+    same_r_def   = cor(def_pred_epa,   win_pct,       use = "complete.obs"),
+    same_r_st    = cor(st_pred_epa,    win_pct,       use = "complete.obs"),
     # Next-season r with win% (predictive power)
-    next_r_pass  = cor(off_adj_pass,  next_win_pct,  use = "complete.obs"),
-    next_r_rush  = cor(off_adj_rush,  next_win_pct,  use = "complete.obs"),
-    next_r_def   = cor(def_adj_epa,   next_win_pct,  use = "complete.obs"),
-    next_r_st    = cor(st_adj_epa,    next_win_pct,  use = "complete.obs"),
+    next_r_pass  = cor(off_pred_pass,  next_win_pct,  use = "complete.obs"),
+    next_r_rush  = cor(off_pred_rush,  next_win_pct,  use = "complete.obs"),
+    next_r_def   = cor(def_pred_epa,   next_win_pct,  use = "complete.obs"),
+    next_r_st    = cor(st_pred_epa,    next_win_pct,  use = "complete.obs"),
     # Year-to-year autocorrelation (does the metric itself repeat?)
-    persist_pass = cor(off_adj_pass,  next_off_pass, use = "complete.obs"),
-    persist_rush = cor(off_adj_rush,  next_off_rush, use = "complete.obs"),
-    persist_def  = cor(def_adj_epa,   next_def_epa,  use = "complete.obs"),
-    persist_st   = cor(st_adj_epa,    next_st_epa,   use = "complete.obs")
+    persist_pass = cor(off_pred_pass,  next_off_pass, use = "complete.obs"),
+    persist_rush = cor(off_pred_rush,  next_off_rush, use = "complete.obs"),
+    persist_def  = cor(def_pred_epa,   next_def_epa,  use = "complete.obs"),
+    persist_st   = cor(st_pred_epa,    next_st_epa,   use = "complete.obs")
   ) |>
   mutate(across(everything(), \(x) round(x, 3)))
 
@@ -183,10 +183,10 @@ ratings_shrunk <- ratings |>
     shrink_st   = coalesce(st_n_plays, 0L) / (coalesce(st_n_plays, 0L) + K_ST),
 
     # Shrunk ratings: pulled toward 0 (league average) for small samples
-    off_pass_shrunk = off_adj_pass * shrink_pass,
-    off_rush_shrunk = off_adj_rush * shrink_rush,
-    def_shrunk      = def_adj_epa  * shrink_def,
-    st_shrunk       = coalesce(st_adj_epa, 0) * shrink_st
+    off_pass_tuned = off_pred_pass * shrink_pass,
+    off_rush_tuned = off_pred_rush * shrink_rush,
+    def_tuned      = def_pred_epa  * shrink_def,
+    st_tuned       = coalesce(st_pred_epa, 0) * shrink_st
   )
 
 # Sanity: shrinkage factors for a full 17-game season
@@ -213,7 +213,7 @@ train_pairs <- ratings_shrunk |>
   group_by(team) |>
   mutate(next_win_pct = lead(win_pct)) |>
   ungroup() |>
-  filter(!is.na(next_win_pct), !is.na(off_pass_shrunk))
+  filter(!is.na(next_win_pct), !is.na(off_pass_tuned))
 
 # Grid: relative weights only (absolute scale irrelevant for correlation)
 # Ranges informed by persistence results above
@@ -229,10 +229,10 @@ cli::cli_alert_info("Searching {nrow(grid)} weight combinations...")
 grid$r_train <- map_dbl(seq_len(nrow(grid)), function(i) {
   w <- grid[i, ]
   score <- with(train_pairs,
-    w$w_pass * off_pass_shrunk +
-    w$w_rush * off_rush_shrunk +
-    w$w_def  * def_shrunk      +
-    w$w_st   * st_shrunk
+    w$w_pass * off_pass_tuned +
+    w$w_rush * off_rush_tuned +
+    w$w_def  * def_tuned      +
+    w$w_st   * st_tuned
   )
   cor(score, train_pairs$next_win_pct, use = "complete.obs")
 })
@@ -268,27 +268,27 @@ final_ratings <- ratings_shrunk |>
   mutate(
     # Unadjusted: raw EPA, no opponent adjustment
     # (highest correlation with actual W-L record)
-    total_unadjusted = off_epa_raw + def_epa_raw + 0.5 * coalesce(st_epa_raw, 0),
+    total_raw = off_epa_raw + def_epa_raw + 0.5 * coalesce(st_epa_raw, 0),
 
     # Descriptive: opponent-adjusted EPA, no shrinkage
     # (best for explaining current season results net of schedule)
-    total_descriptive = off_adj_epa + def_adj_epa + 0.5 * coalesce(st_adj_epa, 0),
+    total_pred = off_pred_epa + def_pred_epa + 0.5 * coalesce(st_pred_epa, 0),
 
     # Predictive: optimized weights + shrinkage
     # (best for forecasting next season)
-    total_predictive = W_PASS * off_pass_shrunk +
-                       W_RUSH * off_rush_shrunk +
-                       W_DEF  * def_shrunk      +
-                       W_ST   * st_shrunk
+    total_pred_opt = W_PASS * off_pass_tuned +
+                       W_RUSH * off_rush_tuned +
+                       W_DEF  * def_tuned      +
+                       W_ST   * st_tuned
   ) |>
   group_by(season) |>
   mutate(
-    rank_unadjusted  = rank(-total_unadjusted,  ties.method = "min"),
-    rank_descriptive = rank(-total_descriptive, ties.method = "min"),
-    rank_predictive  = rank(-total_predictive,  ties.method = "min")
+    rank_raw  = rank(-total_raw,  ties.method = "min"),
+    rank_pred = rank(-total_pred, ties.method = "min"),
+    rank_pred_opt  = rank(-total_pred_opt,  ties.method = "min")
   ) |>
   ungroup() |>
-  arrange(season, rank_descriptive)
+  arrange(season, rank_pred)
 
 # =============================================================================
 # Step 6: Validation — predictive vs descriptive on held-out seasons
@@ -306,12 +306,12 @@ val_pairs <- final_ratings |>
 
 val_cors <- val_pairs |>
   summarise(
-    r_descriptive     = cor(total_descriptive, next_win_pct, use = "complete.obs"),
-    r_predictive      = cor(total_predictive,  next_win_pct, use = "complete.obs"),
-    r_pass_only       = cor(off_pass_shrunk,   next_win_pct, use = "complete.obs"),
-    r_pass_no_shrink  = cor(off_adj_pass,       next_win_pct, use = "complete.obs"),
-    r_def_only        = cor(def_shrunk,         next_win_pct, use = "complete.obs"),
-    r_st_only         = cor(st_shrunk,          next_win_pct, use = "complete.obs")
+    r_descriptive     = cor(total_pred, next_win_pct, use = "complete.obs"),
+    r_predictive      = cor(total_pred_opt,  next_win_pct, use = "complete.obs"),
+    r_pass_only       = cor(off_pass_tuned,   next_win_pct, use = "complete.obs"),
+    r_pass_no_shrink  = cor(off_pred_pass,       next_win_pct, use = "complete.obs"),
+    r_def_only        = cor(def_tuned,         next_win_pct, use = "complete.obs"),
+    r_st_only         = cor(st_tuned,          next_win_pct, use = "complete.obs")
   ) |>
   mutate(across(everything(), \(x) round(x, 3)))
 
@@ -333,9 +333,9 @@ cli::cli_alert_info(
 cli::cli_h1("Step 7: Final ratings tables")
 
 display_cols <- c(
-  "rank_descriptive", "team", "win_pct",
-  "off_adj_pass", "off_adj_rush", "def_adj_epa", "st_adj_epa",
-  "total_descriptive", "total_predictive", "rank_predictive"
+  "rank_pred", "team", "win_pct",
+  "off_pred_pass", "off_pred_rush", "def_pred_epa", "st_pred_epa",
+  "total_pred", "total_pred_opt", "rank_pred_opt"
 )
 
 cli::cli_h2("2024 final ratings")
@@ -354,9 +354,9 @@ final_ratings |>
 
 cli::cli_h2("All-time top 20 (descriptive)")
 final_ratings |>
-  slice_max(total_descriptive, n = 20) |>
-  select(season, team, win_pct, off_adj_pass, def_adj_epa,
-         st_adj_epa, total_descriptive) |>
+  slice_max(total_pred, n = 20) |>
+  select(season, team, win_pct, off_pred_pass, def_pred_epa,
+         st_pred_epa, total_pred) |>
   mutate(across(where(is.numeric), \(x) round(x, 3))) |>
   print(n = 20)
 
@@ -381,7 +381,7 @@ cli::cli_alert_success("Wrote final_ratings_all_seasons.csv")
 walk(unique(final_ratings$season), function(szn) {
   final_ratings |>
     filter(season == szn) |>
-    arrange(rank_descriptive) |>
+    arrange(rank_pred) |>
     mutate(across(where(is.numeric), \(x) round(x, 4))) |>
     readr::write_csv(file.path(OUTPUT_DIR, glue("ratings_{szn}.csv")))
 })
