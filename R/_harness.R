@@ -17,9 +17,19 @@
 #      games 9-12 (all before A's holdout). Used to check that a gain on A
 #      isn't noise; not a separate claim.
 #
-# Scores: mean within-season Pearson r over the seasons evaluated.
-# Comparisons: paired stratified bootstrap (teams resampled within season,
-# fixed resample indices shared by every hypothesis), 1000 reps.
+# Metric (H_METRIC, default "game" since 2026-12-06):
+#   game  per target game: r(R_home − R_away, home margin), within season,
+#         averaged over seasons. Target games: A = every game outside the train
+#         set (a holdout game for either team); B = games 9-12 for both teams.
+#         Neutral-site games are oriented home/away as listed (HFA ignored in
+#         the scale-free r; the stage-2 calibration fits it).
+#   team  (the original metric) r(team rating, mean margin in target games).
+# Game-level predictions that are not a team-rating difference (per-game
+# features) are passed as vectors aligned with S$g and marked game_pred().
+# Comparisons: paired stratified bootstrap (games — or teams under the team
+# metric — resampled within season, fixed indices shared by every
+# hypothesis), 1000 reps. Game resampling ignores that a team appears in
+# several target games, so CIs are somewhat narrow.
 # =============================================================================
 
 suppressMessages({ library(tidyverse); library(arrow); library(Matrix); library(cli) })
@@ -34,6 +44,8 @@ H_SPLIT <- Sys.getenv("H_SPLIT", "DEV")
 stopifnot(H_SPLIT %in% c("DEV", "VAL"))
 if (H_SPLIT == "VAL" && Sys.getenv("RUN_VAL") != "1") stop("H_SPLIT=VAL requires RUN_VAL=1")
 H_SEASONS <- if (H_SPLIT == "VAL") VAL_SEASONS else DEV_SEASONS
+H_METRIC  <- Sys.getenv("H_METRIC", "game")
+stopifnot(H_METRIC %in% c("game", "team"))
 H_CACHE   <- file.path(PROJ_ROOT, "data", "processed", if (H_SPLIT == "VAL") "val_plays.parquet" else "dev_plays.parquet")
 
 harness_load <- function() {
@@ -49,10 +61,16 @@ harness_load <- function() {
   yB <- TG |> filter(game_num >= 9, game_num <= 12, !is_holdout) |>
     group_by(season, team) |> summarise(y = mean(margin), .groups = "drop")
 
+  # target games (home perspective)
+  gtab <- sched |> filter(!is.na(result)) |>
+    transmute(season, game_id, home_team, away_team, margin = result, neutral = location == "Neutral")
+  gA <- setdiff(gtab$game_id, lab$train_game_ids)
+  gBt <- TG |> group_by(game_id) |> filter(all(game_num >= 9 & game_num <= 12 & !is_holdout)) |> ungroup() |> distinct(game_id) |> pull()
+
   P <- P |> mutate(is_home = as.integer(posteam == home_team),
                    inA = game_id %in% lab$train_game_ids, inB = game_id %in% gB)
 
-  build_view <- function(flag, ytab) {
+  build_view <- function(flag, ytab, gids) {
     set.seed(42)
     map(H_SEASONS, function(s) {
       rows  <- which(P$season == s & P[[flag]])
@@ -65,13 +83,17 @@ harness_load <- function() {
       D <- D[, -(2 + nt)]                     # drop first def dummy (identification)
       y <- ytab$y[ytab$season == s][match(teams, ytab$team[ytab$season == s])]
       ok <- !is.na(y)
+      g <- gtab |> filter(season == s, game_id %in% gids) |> arrange(game_id) |>
+        mutate(hi = match(home_team, teams), ai = match(away_team, teams))
+      stopifnot(!anyNA(g$hi), !anyNA(g$ai))
       list(season = s, rows = rows, teams = teams, nt = nt, D = D, DtD = crossprod(D),
            y = y, ok = ok,
-           boot = matrix(sample(which(ok), H_N_BOOT * sum(ok), replace = TRUE), H_N_BOOT))
+           boot = matrix(sample(which(ok), H_N_BOOT * sum(ok), replace = TRUE), H_N_BOOT),
+           g = g, gboot = matrix(sample(nrow(g), H_N_BOOT * nrow(g), replace = TRUE), H_N_BOOT))
     }) |> set_names(H_SEASONS)
   }
-  H <- list(P = P, TG = TG, A = build_view("inA", yA), B = build_view("inB", yB))
-  cli::cli_alert_success("Harness ({H_SPLIT}): {nrow(P)} plays, {length(H_SEASONS)} seasons, views A/B")
+  H <- list(P = P, TG = TG, A = build_view("inA", yA, gA), B = build_view("inB", yB, gBt))
+  cli::cli_alert_success("Harness ({H_SPLIT}, metric {H_METRIC}): {nrow(P)} plays, {length(H_SEASONS)} seasons, target games A {sum(map_int(H$A, function(S) nrow(S$g)))} / B {sum(map_int(H$B, function(S) nrow(S$g)))}")
   H
 }
 
@@ -117,21 +139,50 @@ rate <- function(H, h, view = "A", seasons = H_SEASONS, def_scale = 1) {
   })
 }
 
-# Row-wise bootstrap correlations for one season
-boot_cor <- function(r, S) {
-  X <- matrix(r[S$boot], nrow(S$boot)); Y <- matrix(S$y[S$boot], nrow(S$boot))
+# Row-wise bootstrap correlations: x, y are full vectors, idx a reps × n index matrix
+boot_cor_xy <- function(x, y, idx) {
+  X <- matrix(x[idx], nrow(idx)); Y <- matrix(y[idx], nrow(idx))
   X <- X - rowMeans(X); Y <- Y - rowMeans(Y)
   rowSums(X * Y) / sqrt(rowSums(X^2) * rowSums(Y^2))
 }
+boot_cor <- function(r, S) boot_cor_xy(r, S$y, S$boot)
 
-#' Score a list of per-season rating vectors (named by season) on a view.
+#' Mark a per-season vector as game-level predictions (aligned with S$g rows)
+game_pred <- function(x) structure(x, level = "game")
+is_game_pred <- function(x) identical(attr(x, "level"), "game")
+#' Game-level prediction from a team rating vector: R_home − R_away
+game_diff <- function(r, S) as.vector(r[S$g$hi] - r[S$g$ai])
+
+#' Score a list of per-season vectors (named by season) on a view: team rating
+#' vectors (aligned with S$teams) or game_pred() vectors (aligned with S$g).
 #' Returns list(r = per-season r, boot = H_N_BOOT × seasons matrix)
-score <- function(H, ratings, view = "A") {
+score <- function(H, ratings, view = "A", metric = H_METRIC) {
   ss <- names(ratings)
   V  <- H[[view]][ss]
-  r  <- map2_dbl(ratings, V, \(x, S) cor(x[S$ok], S$y[S$ok]))
-  b  <- map2(ratings, V, \(x, S) boot_cor(x, S)) |> do.call(what = cbind)
+  if (metric == "game" || any(map_lgl(ratings, is_game_pred))) {
+    x <- map2(ratings, V, \(x, S) if (is_game_pred(x)) as.vector(x) else game_diff(x, S))
+    r <- map2_dbl(x, V, \(x, S) cor(x, S$g$margin))
+    b <- map2(x, V, \(x, S) boot_cor_xy(x, S$g$margin, S$gboot)) |> do.call(what = cbind)
+  } else {
+    r <- map2_dbl(ratings, V, \(x, S) cor(x[S$ok], S$y[S$ok]))
+    b <- map2(ratings, V, \(x, S) boot_cor(x, S)) |> do.call(what = cbind)
+  }
   list(r = setNames(r, ss), boot = b)
+}
+
+#' Stage 2: points. LOSO fit of margin ~ b·x + h·home (not neutral), x = the
+#' game prediction; returns per-season RMSE and MAE in points, and the fits.
+calibrate <- function(H, ratings, view = "A") {
+  ss <- names(ratings)
+  d <- imap_dfr(ratings, \(x, s) { S <- H[[view]][[s]]
+    tibble(season = s, x = if (is_game_pred(x)) as.vector(x) else game_diff(x, S),
+           home = as.numeric(!S$g$neutral), margin = S$g$margin) })
+  map_dfr(ss, function(s) {
+    tr <- d |> filter(season != s); te <- d |> filter(season == s)
+    cf <- lm.fit(cbind(tr$x, tr$home), tr$margin)$coefficients
+    e <- te$margin - cbind(te$x, te$home) %*% cf
+    tibble(season = s, rmse = sqrt(mean(e^2)), mae = mean(abs(e)), b = cf[1], hfa = cf[2])
+  })
 }
 
 ratings_of <- function(rl) map(rl, "rating")

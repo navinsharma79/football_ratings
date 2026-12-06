@@ -14,7 +14,9 @@
 # Screen: BH q < 0.10 over all ideas on a base (p from bootstrap SE), Δ > 0 in
 # both DEV halves, Δ > 0 on view B.
 #
-# Output: data/processed/hyp_nested_results.parquet, console summary
+# Metric: harness H_METRIC (game-level by default; H_METRIC=team reproduces the
+# original run, which also pools the team-level tests).
+# Output: data/processed/hyp_nested_results[_game].parquet, console summary
 # =============================================================================
 
 source(file.path(Sys.getenv("FOOTBALL_RATINGS_ROOT", "/home/sb/football_ratings"), "R", "_harness.R"))
@@ -37,7 +39,8 @@ ratings_h <- function(h, view, seasons) {
   if (!is.null(h$custom)) return(h$custom(H, view, seasons))
   ratings_of(rate(H, h, view, seasons, def_scale = h$def_scale %||% 1))
 }
-season_r <- function(rl, view) map2_dbl(rl, H[[view]][names(rl)], \(x, S) cor(x[S$ok], S$y[S$ok]))
+season_r <- function(rl, view) map2_dbl(rl, H[[view]][names(rl)], \(x, S)
+  if (H_METRIC == "game") cor(game_diff(x, S), S$g$margin) else cor(x[S$ok], S$y[S$ok]))
 
 res <- list()
 for (bn in names(BASES)) {
@@ -67,7 +70,9 @@ for (bn in names(BASES)) {
 }
 play <- bind_rows(res)
 
-team <- read_parquet(file.path(PROJ_ROOT, "data", "processed", "hyp_team_results.parquet")) |>
+# team-level tests were scored under the team metric; under the game metric the
+# team-level add-ons are in 21_game_metric.R instead
+team <- if (H_METRIC == "game") NULL else read_parquet(file.path(PROJ_ROOT, "data", "processed", "hyp_team_results.parquet")) |>
   transmute(idea = id, base, n_variants = 1L, modal_pick = coefs, pick_share = 1, family = "team feature",
             source = NA_character_, n_seasons, rA, dA, dA_lo, dA_hi, pA, dA_h1, dA_h2, rB, dB, pB)
 all <- bind_rows(play, team) |>
@@ -76,7 +81,8 @@ all <- bind_rows(play, team) |>
   ungroup() |>
   mutate(survives = q < 0.10 & dA_h1 > 0 & dA_h2 > 0 & dB > 0)
 
-write_parquet(all, file.path(PROJ_ROOT, "data", "processed", "hyp_nested_results.parquet"))
+write_parquet(all, file.path(PROJ_ROOT, "data", "processed",
+                             if (H_METRIC == "game") "hyp_nested_results_game.parquet" else "hyp_nested_results.parquet"))
 cat(sprintf("\n%d idea-level tests per base\n", n_distinct(all$idea)))
 print(all |> count(base, survives))
 show <- function(d) print(d |> select(idea, base, n_variants, modal_pick, pick_share, rA, dA, dA_lo, dA_hi, q, dA_h1, dA_h2, dB) |>

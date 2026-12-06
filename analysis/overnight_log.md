@@ -128,3 +128,10 @@ itself, our nfelo-weighted EPA and DVOA are within noise of each other.
 
 Not done / left open: injury-report data (QB "out" lists, 2009+), ST components
 inside the final model, more play-level variants (screen says low yield).
+
+## Morning follow-up (2026-12-06)
+User: push (done, `d9060e3..95110f8`) and switch to the game-level metric (done).
+Results on DEV in `analysis/methodology_log.md` ("Game-level metric"). In short:
+schedule term → 0 (it was the metric); QB holdout averages leak future
+starters, the honest per-game QB term adds +0.022; play-level screen still has
+no survivors; nfelo + per-game QB is 0.444 vs closing spread 0.457.

@@ -237,6 +237,50 @@ Full detail in `analysis/overnight_log.md`; catalog in `analysis/hypotheses.csv`
   schedule = 0.605 vs nfelo alone 0.514 and plain 0.485. VAL is now used.
 - Like-for-like vs week-13 DVOA on DEV: tied within noise (our best +0.023).
 
+### Game-level metric (2026-12-06, user decision; `R/_harness.R`, `R/21_game_metric.R`, `R/22_qb_leak_check.R`)
+
+**Change.** The primary metric is now game-level: for each target game,
+r(R_home − R_away, home margin), within season, averaged over seasons
+(`H_METRIC = "game"`, the harness default; `H_METRIC=team` reproduces earlier
+results). Target games: view A = every game outside the train set (960 on DEV),
+view B = games 9–12 for both teams (925). Bootstrap resamples games within
+season; it ignores that each team appears in ~4 target games, so CIs are
+somewhat narrow. Stage 2 = LOSO fit margin ~ b·prediction + HFA → RMSE/MAE in points.
+Reason: the team metric (rating vs mean last-4 margin) rewards knowing the
+holdout opponents; the game metric puts the opponent in the prediction.
+
+**DEV re-baseline (view A; Δ vs plain for bases, vs the same base for add-ons):**
+
+| prediction | r (A) | Δ [95% CI] | r (B) | RMSE pts |
+|---|---|---|---|---|
+| plain opp-adj EPA | 0.404 | — | 0.356 | 14.3 |
+| nfelo opp-adj EPA | 0.422 | +0.018 [−0.004, +0.039] | 0.384 | 14.2 |
+| nfelo + holdout schedule | 0.419 | −0.003 | 0.380 | 14.2 |
+| nfelo + QB per game (that game's starter: model value, changed-starter flag) | 0.444 | +0.022 [+0.002, +0.041] | 0.389 | 14.1 |
+| nfelo + QB holdout averages (as in VAL V5) | 0.456 | +0.034 [+0.011, +0.055] | 0.390 | 14.0 |
+| closing spread (market, same games) | 0.457 | +0.035 vs nfelo [+0.002, +0.068] | 0.440 | 13.9 |
+
+Team-metric numbers for the same bases: plain 0.475, nfelo 0.501.
+Full-DEV game fits (nfelo): margin = 63·ΔR + 0.83·Δqbv − 2.1·Δ(new starter) + 3.1 home.
+
+**Findings:**
+- The schedule term's gain was the metric. Under the game metric it is −0.003.
+- QB holdout averages leak future information. Adding a flag known only after
+  the game ("next game's starter differs") to the per-game QB terms gains
+  +0.019 [+0.002, +0.035] at about −6 points: in-game injuries and benchings
+  show up in later starters. The honest pregame QB term is the per-game one
+  (+0.022). VAL finalists V4/V5 used holdout averages, so part of their QB
+  gain there (+0.038) is this leak; the schedule part (+0.054) is a property
+  of the team metric. VAL's honest takeaways: nfelo ≥ plain (ns), QB per-game
+  terms help (DEV, +0.02).
+- Play-level screen re-run under the game metric (75 ideas × 2 bases, nested
+  parameter choice): no survivors; best Δ ≤ +0.010 (`R/16_hyp_nested.R`,
+  `hyp_nested_results_game.parquet`).
+- Week-13 DVOA on its 7 DEV seasons: DVOA 0.395, plain 0.393, nfelo 0.412
+  (+0.016, P(>DVOA) 0.80); with per-game QB terms DVOA 0.416, nfelo 0.429.
+- Market gap: nfelo + per-game QB is 0.013 behind the closing line on DEV, and
+  the line's edge over nfelo is concentrated in 2001–08 (+0.068) vs 2009–15 (−0.002).
+
 ## Validation Framework (v1, superseded)
 
 **Design:** within-season train/holdout split  
