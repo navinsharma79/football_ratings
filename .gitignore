@@ -17,3 +17,6 @@ Thumbs.db
 
 # Claude Code memory
 .claude/
+
+# External data (archived third-party pages, DVOA tables): kept local only
+data/external/
