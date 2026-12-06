@@ -38,14 +38,11 @@ setwd(PROJ_ROOT)
 
 PROC_DIR <- file.path(PROJ_ROOT, "data", "processed")
 
-HOLDOUT_GAMES <- 4L   # each team's last 4 regular-season games
-N_BOOT        <- 2000L
-RUN_VAL       <- Sys.getenv("RUN_VAL") == "1"
+N_BOOT  <- 2000L
+RUN_VAL <- Sys.getenv("RUN_VAL") == "1"
 
-# Three-way chronological season split (60 / 20 / 20)
-DEV_SEASONS  <- 2001:2015   # all variant experimentation
-VAL_SEASONS  <- 2016:2020   # periodic sanity check (baseline + best only)
-TEST_SEASONS <- 2021:2025   # LOCKED — do not evaluate until project end
+# DEV / VAL / TEST seasons, HOLDOUT_GAMES and label_games()
+source(file.path(PROJ_ROOT, "R", "_split.R"))
 
 # Ridge shrinkage constants (same as 03_opp_adjustments.R)
 # Note: with only 13 games of data these will shrink slightly harder, which is
@@ -171,8 +168,19 @@ cli::cli_h1("Loading data")
 # TEST seasons are never loaded during development.
 LOAD_SEASONS <- c(DEV_SEASONS, VAL_SEASONS)
 
+PBP_COLS <- c(
+  "season", "week", "game_id", "game_date", "game_type",
+  "posteam", "defteam", "posteam_type",
+  "qtr", "down", "half_seconds_remaining",
+  "play_type", "phase", "epa", "epa_valid", "is_garbage",
+  "pass_attempt", "complete_pass", "incomplete_pass", "interception", "cp",
+  "sack", "qb_scramble", "fumble", "fumble_lost", "penalty",
+  "air_epa", "yac_epa", "xyac_epa"
+)
+
 pbp <- arrow::open_dataset(file.path(PROC_DIR, "pbp_clean.parquet")) |>
   filter(game_type == "REG", season %in% LOAD_SEASONS) |>
+  select(all_of(PBP_COLS)) |>
   collect()
 
 cli::cli_alert_info("Loaded {nrow(pbp)} plays across seasons {min(pbp$season)}-{max(pbp$season)}")
@@ -219,29 +227,11 @@ cli::cli_alert_info(
 # -----------------------------------------------------------------------------
 
 schedules <- arrow::read_parquet(file.path(PROJ_ROOT, "data", "raw", "schedules.parquet")) |>
-  filter(game_type == "REG", season %in% LOAD_SEASONS, !is.na(result))
+  filter(game_type == "REG", season %in% LOAD_SEASONS)
 
-game_dates <- pbp |> distinct(game_id, game_date)
-
-team_games <- bind_rows(
-  schedules |> transmute(season, game_id, week, team = home_team, margin =  result),
-  schedules |> transmute(season, game_id, week, team = away_team, margin = -result)
-) |>
-  left_join(game_dates, by = "game_id") |>
-  group_by(season, team) |>
-  mutate(
-    game_num   = rank(paste(game_date, week), ties.method = "first"),
-    n_games    = n(),
-    is_holdout = game_num > n_games - HOLDOUT_GAMES
-  ) |>
-  ungroup()
-
-train_game_ids <- team_games |>
-  group_by(game_id) |>
-  filter(!any(is_holdout)) |>
-  ungroup() |>
-  distinct(game_id) |>
-  pull(game_id)
+split_labels   <- label_games(schedules, pbp |> distinct(game_id, game_date))
+team_games     <- split_labels$team_games
+train_game_ids <- split_labels$train_game_ids
 
 pbp <- pbp |> mutate(is_train_game = game_id %in% train_game_ids)
 

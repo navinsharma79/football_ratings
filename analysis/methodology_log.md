@@ -68,6 +68,59 @@ defense) plus 7 ST components, each with a stability test; then a point-margin
 conversion with play-share weights vs. penalized fitted weights; pace via
 drives/game × net EPA/drive.
 
+### Component stability (2026-12-06, `R/07_components.R`, DEV 2001–2015)
+
+Cells: pass/rush × red zone (yardline_100 ≤ 20) / field × early (1st–2nd) / late
+(3rd–4th) downs, plus their groups. Train metric is opponent-adjusted (two-way FE on
+train games, no ridge). `r_self` = train → same metric in holdout; `r_side` = train →
+holdout overall off/def EPA/play; `r_margin` = train → holdout margin/game.
+Full table incl. bootstrap CIs: `data/processed/component_stability_dev.parquet`.
+
+| Offense | n/team | r_self | r_side | r_margin |
+|---|---|---|---|---|
+| all | 749 | 0.543 | 0.543 | 0.421 |
+| pass | 445 | 0.500 | 0.516 | 0.424 |
+| rush | 304 | 0.316 | 0.369 | 0.241 |
+| early | 579 | 0.416 | 0.479 | 0.372 |
+| late | 170 | 0.347 | 0.443 | 0.340 |
+| red zone | 104 | 0.190 | 0.356 | 0.264 |
+
+| Defense | n/team | r_self | r_side | r_margin |
+|---|---|---|---|---|
+| all | 749 | 0.307 | 0.307 | 0.226 |
+| pass | 445 | 0.206 | 0.259 | 0.209 |
+| rush | 304 | 0.270 | 0.259 | 0.182 |
+| late | 170 | 0.155 | 0.234 | 0.142 |
+| red zone | 104 | 0.060 | 0.199 | 0.128 |
+
+| Special teams (raw) | n/team | r_self | r_margin |
+|---|---|---|---|
+| punt gross yds vs exp | 56 | 0.461 | −0.029 |
+| KO touchback rate | 58 | 0.439 | −0.021 |
+| punt coverage EPA | 57 | 0.193 | −0.002 |
+| punt net (04 metric) | 56 | 0.176 | 0.063 |
+| punt return EPA | 22 | 0.128 | 0.032 |
+| KO return EPA | 43 | 0.126 | 0.074 |
+| KO coverage EPA | 43 | 0.097 | 0.064 |
+| FG pts vs exp | 23 | 0.027 | −0.031 |
+
+**Takeaways:**
+- `r_self` understates small cells because their holdout versions are tiny (RZ holdout
+  ≈ 35 plays/team). `r_side` is the fairer usefulness test.
+- Late-down and red-zone plays carry more information per play than early/field plays
+  (late: r_side 0.443 on 170 plays vs early 0.479 on 579). Supports upweighting them
+  relative to play share.
+- Pass offense alone ≈ all offense for margin (0.424 vs 0.421).
+- Rush defense is more stable than pass defense (0.270 vs 0.206).
+- `rush_rz_late` (8 plays/team) and defensive RZ cells are noise: merge RZ across downs.
+- ST splits: punter distance and KO touchback rate are very stable (real skill) but
+  don't predict margin; coverage/returns are weakly stable with weak margin signal.
+  FG accuracy is noise at 23 attempts. ST's true margin effect is small relative to
+  4-game noise, so test it jointly in the margin model, not one at a time.
+- `04_special_teams.R`'s punt metric conditions on kick distance, so it measures
+  return yards allowed (coverage), not the punter. Gross yards vs expected is the
+  punter metric.
+
 ---
 
 ## Validation Framework (v1, superseded)
