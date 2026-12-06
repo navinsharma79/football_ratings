@@ -121,6 +121,41 @@ Full table incl. bootstrap CIs: `data/processed/component_stability_dev.parquet`
   return yards allowed (coverage), not the punter. Gross yards vs expected is the
   punter metric.
 
+### nfelo wEPA replication (2026-12-06, `R/08_wepa.R`, DEV 2001–2015)
+
+Source: github.com/greerreNFL/wepa_v2 (`calculate_wepa.py`, all-time weights held
+fixed). Multiplicative per-play weights on all plays with EPA, separate offense /
+defense sets, ±10 cap, net = Σ off − Σ opp off (def-weighted) per game, no opponent
+adjustment. Those weights were tuned on 1999–2019, which overlaps DEV, so wEPA's
+numbers here are likely flattered. Requires `wp` and `qb_dropback` (added to ingest).
+
+r with holdout margin/game; Δ vs plain EPA per game (same plays/aggregation):
+
+| Variant | r | Δ | 95% CI |
+|---|---|---|---|
+| plain EPA, sum per game | 0.464 | — | — |
+| plain EPA, per play (all plays) | 0.462 | −0.002 | [−0.005, +0.002] |
+| scrimmage EPA per play (06 raw) | 0.457 | −0.007 | [−0.028, +0.015] |
+| train point margin | 0.462 | −0.002 | [−0.005, +0.002] |
+| **wEPA (full)** | **0.490** | +0.026 | [−0.002, +0.054] |
+| wEPA offense weights only | 0.467 | +0.003 | [−0.012, +0.018] |
+| **wEPA defense weights only** | **0.488** | +0.024 | [+0.004, +0.044] |
+
+For reference, our opponent-adjusted baseline (06) is 0.476.
+
+Single defensive weights: ×0.80 on all defense +0.010 [+0.002, +0.019];
+3rd-down gains allowed ×0.55 +0.006 [−0.000, +0.012]; FG ×0.15 +0.005;
+INT ×0.25 +0.005; others ≈ 0. Single offensive weights: all |Δ| ≤ 0.003.
+
+**Takeaways:**
+- wEPA's whole edge comes from the defense side: trust defensive EPA less overall
+  (×0.8) and downweight outcomes the defense controls least (3rd-down conversions,
+  FGs, INTs). Its offensive weights add nothing on our split.
+- Totals per game vs per play barely matters (+0.002): pace is not where the signal is.
+- The ×0.8 defense weight is a relative off/def weighting, which the step 3 fitted
+  weights estimate directly. The rest are candidate features to stack on our
+  opponent-adjusted model.
+
 ---
 
 ## Validation Framework (v1, superseded)

@@ -149,11 +149,13 @@ KEEP_COLS <- c(
   "ep",                     # expected points before play
   "epa",                    # expected points added
   "wpa",                    # win probability added
+  "wp",                     # posteam win probability before the play (wEPA)
 
   # Play classification
   "play_type",              # pass, run, field_goal, punt, kickoff, extra_point, no_play
   "special_teams_play",
   "pass_attempt", "rush_attempt",
+  "qb_dropback",            # dropback incl. sacks/scrambles (wEPA run/pass call)
   "sack", "qb_scramble", "qb_spike", "qb_kneel",
   "penalty", "penalty_yards",
   "two_point_attempt",
