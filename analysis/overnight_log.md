@@ -23,3 +23,38 @@ Rules followed: DEV seasons (2001–2015) only. VAL (2016–2020) not touched. T
   B = replication (games 1–8 → games 9–12). nfelo weights replicate on B
   (+0.037, p = 0.01).
 - Screen: BH FDR q < 0.10 on A, plus Δ > 0 in both DEV halves, plus Δ > 0 on B.
+
+## Screen results (DEV)
+- Play level: 685 variants of ~75 ideas. Nothing survives the idea-level screen
+  (nested parameter choice, BH q < 0.10, both halves, view B). Best play-level
+  ideas add ≤ +0.015 on plain EPA and ≤ +0.012 on nfelo-weighted EPA; most are
+  restatements of "trust defensive EPA less", which nfelo's weights already do.
+- Team level, survivors: QB change in holdout games (+0.047 plain), holdout
+  schedule strength (+0.041), and their combinations.
+- Wave 2 (your list), no gain: non-QB star absences, team/QB age, team-specific
+  home field, dome-in-cold, wind, cold, West-coast early kickoffs.
+- QB value model (multi-season, aging curve, draft prior): predicts next-season
+  QB EPA/db r = 0.54 (prior EPA alone 0.34). Aging: flat 25–29, −0.016 EPA/db
+  at 34, −0.032 at 37. As in-season QB adjustment: +0.038–0.040.
+
+## VAL check: pre-declared before loading any 2016–2020 data (authorized by user)
+Task: view A on VAL 2016–2020 (train = all but last 4 games, target = last-4
+margin/game); view B reported as secondary. One look; candidates and parameters
+are frozen from DEV and will not be changed after seeing VAL.
+
+Frozen from DEV: nfelo all-time weights (caveat: tuned on 1999–2019, overlaps
+VAL 2016–19); team-feature coefficients = fit on all 15 DEV seasons (within-
+season z-scores); QB model coefficients from DEV QB-seasons 2002–2015; k = 1600.
+
+| id | rating |
+|---|---|
+| V0 | plain EPA, opp-adjusted (reference) |
+| V1 | nfelo-weighted EPA, opp-adjusted (reference) |
+| V2 | V0 + holdout schedule (opp_target) |
+| V3 | V1 + holdout schedule |
+| V4 | V0 + QB model + QB change + holdout schedule |
+| V5 | V1 + QB model + QB change + holdout schedule (primary finalist) |
+| DVOA | week-13 DVOA, 2017–2018 only (benchmark vs V1/V5 on those seasons) |
+
+Primary claims tested: V5 > V1, V5 > V0. Secondary: V2 − V0 (schedule),
+V4 − V2 (QB terms), V1 − V0 (nfelo weights, with the overlap caveat).
