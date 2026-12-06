@@ -31,7 +31,7 @@ library(glue)
 library(broom)
 library(fixest)
 
-PROJ_ROOT  <- "//wsl.localhost/FedoraLinux-44/home/navin/football_ratings"
+PROJ_ROOT  <- Sys.getenv("FOOTBALL_RATINGS_ROOT", "/home/sb/football_ratings")
 setwd(PROJ_ROOT)
 PROC_DIR   <- file.path(PROJ_ROOT, "data", "processed")
 

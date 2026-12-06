@@ -18,7 +18,9 @@ missing_pkgs <- pkgs[!pkgs %in% installed.packages()[, "Package"]]
 
 if (length(missing_pkgs) > 0) {
   message("Installing: ", paste(missing_pkgs, collapse = ", "))
-  install.packages(missing_pkgs, repos = "https://cloud.r-project.org")
+  # Use the machine's configured repos (on the Linux server, rig points these
+  # at Posit Package Manager binaries, which avoids slow source builds)
+  install.packages(missing_pkgs)
 } else {
   message("All packages already installed.")
 }

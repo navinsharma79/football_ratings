@@ -5,7 +5,72 @@ Used to revisit decisions as more seasons accumulate.
 
 ---
 
-## Validation Framework
+## Validation Framework v2 (2026-12-06) — supersedes v1 below
+
+**Project objective:** one number for team quality, built from offense, defense and
+special teams components, that predicts future **point margin per game** better than
+other public ratings (rbsdm, DVOA, nfelo, Sumer Sports).
+
+**Two-stage evaluation:**
+1. *Stability:* each metric over the train games predicts its own holdout version.
+2. *Point-margin test:* each metric is converted to points/game and scored against
+   holdout point margin per game. This is the headline and the common ground for
+   comparing external systems.
+
+**Season split (60/20/20, chronological, whole seasons):**
+
+| Set | Seasons | Team-seasons | Use |
+|---|---|---|---|
+| DEV | 2001–2015 | 479 | All experimentation |
+| VAL | 2016–2020 | ~160 | Baseline + best DEV variant only, opt-in (`RUN_VAL=1`) |
+| TEST | 2021–2025 | ~160 | Locked; not loaded by `06_validation.R` |
+
+Caveat: v1 results below averaged over 2010–2025, so the TEST seasons have been
+looked at before. Accepted as minor contamination; locked strictly from here on.
+
+**Within-season split (game-based):** holdout = each team's last 4 regular-season
+games (12/4 in 16-game seasons, 13/4 in 17-game seasons). A game enters the training
+fit only if it is a train game for both teams. v1's weeks 1–13 → 14–17 split dropped
+week 18 from 2021 on and gave teams 12 or 13 train games depending on bye timing.
+
+**Significance:** stratified bootstrap (teams resampled within season, same resample
+for every variant, 2000 reps) gives a paired 95% CI on each variant's delta vs baseline.
+
+**Leakage fix:** fumble/sack/INT normalization constants are now computed from DEV only
+(previously 2010–2025).
+
+**Data fix:** nflverse `special_teams_play` is 0 for all plays in 2003–04 and for all
+field goals from 2005 on. `01_ingest.R` now also assigns `phase = "special_teams"` by
+`play_type`. Affected `pbp_st` in `03_opp_adjustments.R` and `06_validation.R`.
+
+### v2 DEV baseline (2001–2015)
+
+| Metric | Baseline (opp-adj) | Raw EPA | Best variant (Δ, 95% CI) |
+|---|---|---|---|
+| Offense → holdout off EPA/play | 0.549 | 0.556 | `ot_excl` +0.003 [−0.001, +0.006] |
+| Defense → holdout def EPA/play | 0.313 | 0.273 | `fs_ema` +0.012 [−0.006, +0.031] |
+| Net (off+def) → holdout margin/game | **0.476** | 0.457 | `ema_soft` +0.003 [−0.006, +0.011] |
+
+Naive benchmark: train point margin → holdout point margin, r = 0.462.
+
+**Takeaways:**
+- No feature variant has a CI excluding zero. The v1 gains (+0.002 to +0.011) were
+  within noise. `fum_sack` on defense is +0.009 with p(Δ>0) = 0.875: suggestive only.
+- Opponent adjustment helps defense clearly (+0.040, CI excludes zero) and net margin
+  prediction (+0.019). For offense alone raw EPA scores slightly higher, possibly
+  because the holdout target is itself unadjusted.
+- `down3_x2` hurts margin prediction (−0.016, p(Δ>0) = 0.036): weak evidence against
+  upweighting late downs.
+- Net EPA beats train point margin by 0.014 r (not yet bootstrapped).
+
+**Next:** component cells (pass/run × red zone/not × early/late down, offense and
+defense) plus 7 ST components, each with a stability test; then a point-margin
+conversion with play-share weights vs. penalized fitted weights; pace via
+drives/game × net EPA/drive.
+
+---
+
+## Validation Framework (v1, superseded)
 
 **Design:** within-season train/holdout split  
 **Train:** weeks 1–13 of each season  

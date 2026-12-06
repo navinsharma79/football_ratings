@@ -25,7 +25,7 @@ library(cli)
 # Config
 # -----------------------------------------------------------------------------
 
-PROJ_ROOT    <- "//wsl.localhost/FedoraLinux-44/home/navin/football_ratings"
+PROJ_ROOT    <- Sys.getenv("FOOTBALL_RATINGS_ROOT", "/home/sb/football_ratings")
 setwd(PROJ_ROOT)
 
 SEASONS      <- 2001:2025
@@ -261,7 +261,10 @@ clean_all_seasons <- map(SEASONS, function(season) {
 
       # Phase of game
       phase = case_when(
-        special_teams_play == 1 ~ "special_teams",
+        # special_teams_play is unreliable upstream (all 0 in 2003-04; field
+        # goals 0 from 2005 on), so also classify by play_type.
+        special_teams_play == 1 |
+          play_type %in% c("kickoff", "punt", "field_goal", "extra_point") ~ "special_teams",
         pass_attempt == 1 | qb_scramble == 1 | sack == 1 ~ "pass",
         rush_attempt == 1 | is_kneel ~ "rush",
         TRUE ~ "other"

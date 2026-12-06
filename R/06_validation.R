@@ -2,27 +2,30 @@
 # 06_validation.R
 # Within-season train/holdout validation of adjusted EPA model choices
 #
-# Design:
-#   Train  : weeks 1-TRAIN_CUTOFF  (opponent-adjusted EPA computed here)
-#   Holdout: weeks (TRAIN_CUTOFF+1)-17 (raw EPA per play, no adjustment)
+# Within-season design (game-based, per team):
+#   Holdout: each team's last HOLDOUT_GAMES regular-season games
+#            (12 train / 4 holdout in 16-game seasons, 13 / 4 in 17-game seasons)
+#   Train  : all games that are not a holdout game for EITHER team, so no
+#            holdout play ever enters the opponent-adjustment fit
 #
-# Season split (3-way chronological):
-#   DEV_SEASONS  = 2001-2020  — all experimentation; variants run here only
-#   VAL_SEASONS  = 2021-2022  — baseline + current best run as a sanity check;
-#                               use sparingly to avoid overfitting feature choices
-#   TEST_SEASONS = 2023-2025  — LOCKED; not evaluated until project is complete
+# Season split (60 / 20 / 20, chronological, whole seasons):
+#   DEV_SEASONS  = 2001-2015  — all experimentation; variants run here only
+#   VAL_SEASONS  = 2016-2020  — periodic check of baseline + best (RUN_VAL=1)
+#   TEST_SEASONS = 2021-2025  — LOCKED; not even loaded until project end
 #
-# This prevents overfitting feature selection to any specific holdout window:
-# all variant comparisons use DEV only, VAL is a periodic reality check, and
-# TEST remains genuinely unseen until the end.
+# Targets:
+#   Stage 1 (stability): train-period metric vs holdout raw EPA per play
+#   Headline preview   : train net rating (off + def) vs holdout point margin/game
 #
-# Fumble normalization:
-#   Replace actual EPA on fumble plays with expected EPA:
-#     expected_epa = epa_saved * p_recover + epa_lost * (1 - p_recover)
-#   Constants from full 2010-2025 sample (stable; recompute if range shifts).
+# Significance: stratified bootstrap (resample teams within season, recompute
+# every variant on the same resample) gives a paired CI on each variant's
+# delta vs baseline.
 #
-# Inputs:  data/processed/pbp_clean.parquet
-# Outputs: prints correlation table; no files written
+# Fumble / sack / INT normalization constants are computed from DEV seasons
+# only, so nothing about VAL or TEST leaks into the adjustments.
+#
+# Inputs:  data/processed/pbp_clean.parquet, data/raw/schedules.parquet
+# Outputs: prints correlation tables; no files written
 # =============================================================================
 
 library(tidyverse)
@@ -30,17 +33,19 @@ library(arrow)
 library(fixest)
 library(cli)
 
-PROJ_ROOT <- "//wsl.localhost/FedoraLinux-44/home/navin/football_ratings"
+PROJ_ROOT <- Sys.getenv("FOOTBALL_RATINGS_ROOT", "/home/sb/football_ratings")
 setwd(PROJ_ROOT)
 
 PROC_DIR <- file.path(PROJ_ROOT, "data", "processed")
 
-TRAIN_CUTOFF <- 13L   # weeks 1-13 train, 14-17 holdout
+HOLDOUT_GAMES <- 4L   # each team's last 4 regular-season games
+N_BOOT        <- 2000L
+RUN_VAL       <- Sys.getenv("RUN_VAL") == "1"
 
-# Three-way chronological season split
-DEV_SEASONS  <- 2001:2020   # all variant experimentation
-VAL_SEASONS  <- 2021:2022   # periodic sanity check (baseline + best only)
-TEST_SEASONS <- 2023:2025   # LOCKED — do not evaluate until project end
+# Three-way chronological season split (60 / 20 / 20)
+DEV_SEASONS  <- 2001:2015   # all variant experimentation
+VAL_SEASONS  <- 2016:2020   # periodic sanity check (baseline + best only)
+TEST_SEASONS <- 2021:2025   # LOCKED — do not evaluate until project end
 
 # Ridge shrinkage constants (same as 03_opp_adjustments.R)
 # Note: with only 13 games of data these will shrink slightly harder, which is
@@ -50,28 +55,15 @@ K_RIDGE_RUSH <-  70L
 K_RIDGE_ST   <-  30L
 
 # =============================================================================
-# Fumble normalization constants
-# Source: full 2010-2025 regular-season analysis (10,723 fumble plays)
+# Fumble normalization
 #
 # expected_epa = epa_saved * p_recover + epa_lost * (1 - p_recover)
 # flat50 uses 0.5/0.5 weights; by_type uses empirical per-type recovery rates.
+# FUMBLE_NORMS is computed from DEV seasons in the "Load data" section.
 #
 # Only scrimmage fumbles adjusted here (pass + rush phase).
 # Special teams fumbles affect ST EPA and are handled separately.
 # =============================================================================
-
-FUMBLE_NORMS <- tibble(
-  fumble_type        = c("rush_carry", "sack_strip", "pass_reception", "qb_scramble"),
-  # Empirical recovery rates (offense = 1 - fumble_lost rate)
-  p_recover          = c(0.564,  0.481,  0.476,  0.565),
-  # Conditional mean EPA when offense recovers vs. defense recovers
-  epa_saved          = c(-0.685, -1.250,  0.484,  0.233),
-  epa_lost           = c(-4.280, -4.450, -3.420, -3.210),
-  # Pre-computed expected EPA at empirical recovery rates
-  expected_epa_type  = c(-2.252, -2.910, -1.562, -1.264),
-  # Pre-computed expected EPA at flat 50/50
-  expected_epa_flat  = c(-2.483, -2.850, -1.468, -1.489)
-)
 
 #' Classify scrimmage fumble type for each play.
 #' Returns NA for non-fumble plays and special-teams fumbles.
@@ -137,10 +129,7 @@ discount_yac <- function(pbp, discount = 0.5, normalize_yac = FALSE) {
 }
 
 #' Normalize sack EPA: replace each sack's EPA with the average sack EPA.
-#' avg_sack_epa estimated from full 2010-2025 data: approximately -2.65
-#' (computed below in the data-loading section and stored as a constant)
-AVG_SACK_EPA <- -1.45   # mean epa for sack plays, 2010-2025 regular season
-
+#' AVG_SACK_EPA is computed from DEV seasons in the "Load data" section.
 normalize_sacks <- function(pbp) {
   pbp |>
     mutate(epa = if_else(coalesce(sack, 0L) == 1L, AVG_SACK_EPA, epa))
@@ -152,10 +141,8 @@ normalize_sacks <- function(pbp) {
 #' This regresses toward the mean more for high-cp throws (unexpected INT)
 #' and less for low-cp throws (expected INT).
 #'
-#' avg_completion_epa ≈ mean EPA of completed passes (from 2010-2025 data)
-#' Only applies to seasons with cp data (2016+).
-AVG_COMPLETION_EPA <- 0.733  # mean epa on completed passes, 2010-2025
-AVG_INT_EPA        <- -3.584 # mean epa on interception plays, 2001-2025
+#' AVG_COMPLETION_EPA / AVG_INT_EPA are computed from DEV seasons in the
+#' "Load data" section. Only applies to plays with cp available.
 
 #' Normalize INT EPA to flat average (like sack normalization).
 #' Removes return-distance luck while keeping "threw an INT" penalty.
@@ -181,10 +168,86 @@ normalize_int_cp <- function(pbp) {
 
 cli::cli_h1("Loading data")
 
-pbp <- arrow::read_parquet(file.path(PROC_DIR, "pbp_clean.parquet")) |>
-  filter(game_type == "REG")
+# TEST seasons are never loaded during development.
+LOAD_SEASONS <- c(DEV_SEASONS, VAL_SEASONS)
+
+pbp <- arrow::open_dataset(file.path(PROC_DIR, "pbp_clean.parquet")) |>
+  filter(game_type == "REG", season %in% LOAD_SEASONS) |>
+  collect()
 
 cli::cli_alert_info("Loaded {nrow(pbp)} plays across seasons {min(pbp$season)}-{max(pbp$season)}")
+
+# -----------------------------------------------------------------------------
+# Normalization constants — DEV seasons only
+# -----------------------------------------------------------------------------
+
+dev_scrim <- pbp |>
+  filter(season %in% DEV_SEASONS, !is.na(epa), phase %in% c("pass", "rush"))
+
+FUMBLE_NORMS <- dev_scrim |>
+  classify_fumble_type() |>
+  filter(!is.na(fumble_type)) |>
+  group_by(fumble_type) |>
+  summarise(
+    n         = n(),
+    p_recover = 1 - mean(coalesce(fumble_lost, 0L) == 1L),
+    epa_saved = mean(epa[coalesce(fumble_lost, 0L) == 0L]),
+    epa_lost  = mean(epa[coalesce(fumble_lost, 0L) == 1L]),
+    .groups   = "drop"
+  ) |>
+  mutate(
+    expected_epa_type = epa_saved * p_recover + epa_lost * (1 - p_recover),
+    expected_epa_flat = 0.5 * epa_saved + 0.5 * epa_lost
+  )
+
+AVG_SACK_EPA       <- mean(dev_scrim$epa[coalesce(dev_scrim$sack, 0L) == 1L])
+AVG_INT_EPA        <- mean(dev_scrim$epa[coalesce(dev_scrim$interception, 0L) == 1L])
+AVG_COMPLETION_EPA <- mean(dev_scrim$epa[coalesce(dev_scrim$complete_pass, 0L) == 1L])
+rm(dev_scrim)
+
+cli::cli_h2("Normalization constants (DEV {min(DEV_SEASONS)}-{max(DEV_SEASONS)})")
+print(FUMBLE_NORMS |> mutate(across(where(is.double), \(x) round(x, 3))))
+cli::cli_alert_info(
+  "AVG_SACK_EPA = {round(AVG_SACK_EPA, 3)}, AVG_INT_EPA = {round(AVG_INT_EPA, 3)}, AVG_COMPLETION_EPA = {round(AVG_COMPLETION_EPA, 3)}"
+)
+
+# -----------------------------------------------------------------------------
+# Game-based train / holdout labels
+#   team_games: one row per (team, game) with that team's holdout flag and
+#               point margin from the team's perspective.
+#   A game enters the training fit only if it is a train game for BOTH teams.
+# -----------------------------------------------------------------------------
+
+schedules <- arrow::read_parquet(file.path(PROJ_ROOT, "data", "raw", "schedules.parquet")) |>
+  filter(game_type == "REG", season %in% LOAD_SEASONS, !is.na(result))
+
+game_dates <- pbp |> distinct(game_id, game_date)
+
+team_games <- bind_rows(
+  schedules |> transmute(season, game_id, week, team = home_team, margin =  result),
+  schedules |> transmute(season, game_id, week, team = away_team, margin = -result)
+) |>
+  left_join(game_dates, by = "game_id") |>
+  group_by(season, team) |>
+  mutate(
+    game_num   = rank(paste(game_date, week), ties.method = "first"),
+    n_games    = n(),
+    is_holdout = game_num > n_games - HOLDOUT_GAMES
+  ) |>
+  ungroup()
+
+train_game_ids <- team_games |>
+  group_by(game_id) |>
+  filter(!any(is_holdout)) |>
+  ungroup() |>
+  distinct(game_id) |>
+  pull(game_id)
+
+pbp <- pbp |> mutate(is_train_game = game_id %in% train_game_ids)
+
+cli::cli_alert_info(
+  "Train games: {length(train_game_ids)}; team-games in holdout: {sum(team_games$is_holdout)}"
+)
 
 # =============================================================================
 # Helpers (identical to 03_opp_adjustments.R)
@@ -289,7 +352,7 @@ wt_down3_x2 <- function(d) {
 #   szn                  : season year (integer)
 #   exclude_garbage_time : if TRUE, drop is_garbage plays from offense/defense
 #   play_adj             : play-level EPA adjustment (see apply_play_adj)
-#   train_weeks          : integer vector of weeks to train on
+#   Training plays are those in games flagged is_train_game.
 # =============================================================================
 
 adjust_season_val <- function(season_pbp, szn,
@@ -297,10 +360,9 @@ adjust_season_val <- function(season_pbp, szn,
                               fumble_norm  = "none",  # "none", "flat50", "by_type"
                               play_adj     = "none",  # string or character vector
                               weight_fn    = NULL,    # function(d) → numeric weight vector
-                              filter_fn    = NULL,    # function(d) → logical keep vector
-                              train_weeks  = 1:TRAIN_CUTOFF) {
+                              filter_fn    = NULL) {  # function(d) → logical keep vector
 
-  train_pbp <- season_pbp |> filter(week %in% train_weeks)
+  train_pbp <- season_pbp |> filter(is_train_game)
 
   if (fumble_norm != "none") {
     train_pbp <- normalize_fumbles(train_pbp, variant = fumble_norm)
@@ -398,18 +460,29 @@ adjust_season_val <- function(season_pbp, szn,
 }
 
 # =============================================================================
-# Holdout: raw EPA per play in weeks 14-17 (no filters — truly raw)
+# Holdout: each team's last HOLDOUT_GAMES games
+#   - raw EPA per play (offense by posteam, defense by defteam), no filters
+#   - point margin per game
 # =============================================================================
 
-compute_holdout <- function(season_pbp, szn,
-                            holdout_weeks = (TRAIN_CUTOFF + 1):17) {
+compute_holdout <- function(season_pbp, szn) {
 
-  holdout_pbp <- season_pbp |>
-    filter(week %in% holdout_weeks, epa_valid, phase %in% c("pass", "rush"))
+  tg_hold <- team_games |> filter(season == szn, is_holdout)
 
-  if (nrow(holdout_pbp) < 20) return(NULL)
+  scrim <- season_pbp |> filter(epa_valid, phase %in% c("pass", "rush"))
 
-  off_holdout <- holdout_pbp |>
+  off_pbp <- scrim |>
+    semi_join(tg_hold, by = c("game_id", "posteam" = "team"))
+  def_pbp <- scrim |>
+    semi_join(tg_hold, by = c("game_id", "defteam" = "team"))
+
+  if (nrow(off_pbp) < 20) return(NULL)
+
+  margin_holdout <- tg_hold |>
+    group_by(team) |>
+    summarise(holdout_margin = mean(margin), holdout_n_games = n(), .groups = "drop")
+
+  off_holdout <- off_pbp |>
     group_by(team = posteam) |>
     summarise(
       holdout_off_epa       = mean(epa, na.rm = TRUE),
@@ -419,7 +492,7 @@ compute_holdout <- function(season_pbp, szn,
     )
 
   # Defense: flip sign (positive = good defense)
-  def_holdout <- holdout_pbp |>
+  def_holdout <- def_pbp |>
     group_by(team = defteam) |>
     summarise(
       holdout_def_epa = -mean(epa, na.rm = TRUE),
@@ -428,18 +501,18 @@ compute_holdout <- function(season_pbp, szn,
     )
 
   full_join(off_holdout, def_holdout, by = "team") |>
+    left_join(margin_holdout, by = "team") |>
     mutate(season = szn)
 }
 
 # =============================================================================
-# Raw train-period EPA (no opponent adjustment — the naive baseline)
+# Raw train-period EPA and point margin (no opponent adjustment — naive baselines)
 # =============================================================================
 
-compute_raw_train <- function(season_pbp, szn,
-                              train_weeks = 1:TRAIN_CUTOFF) {
+compute_raw_train <- function(season_pbp, szn) {
 
   train_pbp <- season_pbp |>
-    filter(week %in% train_weeks, epa_valid, phase %in% c("pass", "rush"))
+    filter(is_train_game, epa_valid, phase %in% c("pass", "rush"))
 
   off <- train_pbp |>
     group_by(team = posteam) |>
@@ -449,14 +522,21 @@ compute_raw_train <- function(season_pbp, szn,
     group_by(team = defteam) |>
     summarise(raw_def_epa = -mean(epa, na.rm = TRUE), .groups = "drop")
 
-  full_join(off, def, by = "team") |> mutate(season = szn)
+  margin <- team_games |>
+    filter(season == szn, game_id %in% train_game_ids) |>
+    group_by(team) |>
+    summarise(train_margin = mean(margin), train_n_games = n(), .groups = "drop")
+
+  full_join(off, def, by = "team") |>
+    left_join(margin, by = "team") |>
+    mutate(season = szn)
 }
 
 # =============================================================================
 # Run all variants across all seasons
 # =============================================================================
 
-cli::cli_h1("Running validation — DEV seasons (2001-2020)")
+cli::cli_h1("Running validation — DEV seasons ({min(DEV_SEASONS)}-{max(DEV_SEASONS)})")
 
 seasons_available <- pbp |> distinct(season) |> pull(season) |> sort()
 
@@ -538,157 +618,178 @@ results <- map(seasons_to_run, function(szn) {
 cli::cli_alert_info("Validation data: {nrow(results)} team-seasons across {n_distinct(results$season)} seasons")
 
 # =============================================================================
-# Results
-# =============================================================================
-
-cli::cli_h1("Validation results (train weeks 1-{TRAIN_CUTOFF} → holdout weeks {TRAIN_CUTOFF+1}-17)")
-cli::cli_alert_info("Metric: Pearson r with holdout raw EPA per play")
-
-# Build per-season correlations dynamically from VARIANTS list
-variant_sfxs <- map_chr(VARIANTS, "sfx")
-
-per_season_list <- results |>
-  filter(!is.na(holdout_off_epa), !is.na(holdout_def_epa)) |>
-  group_by(season) |>
-  group_split()
-
-per_season <- map_dfr(per_season_list, function(d) {
-  szn_row <- tibble(season = unique(d$season), n = nrow(d))
-
-  # Raw
-  szn_row$r_raw_off <- cor(d$raw_off_epa, d$holdout_off_epa, use = "complete.obs")
-  szn_row$r_raw_def <- cor(d$raw_def_epa, d$holdout_def_epa, use = "complete.obs")
-
-  for (sfx in variant_sfxs) {
-    off_col <- paste0(sfx, "_off")
-    def_col <- paste0(sfx, "_def")
-    if (off_col %in% names(d)) {
-      szn_row[[paste0("r_", sfx, "_off")]] <- cor(d[[off_col]], d$holdout_off_epa, use = "complete.obs")
-      szn_row[[paste0("r_", sfx, "_def")]] <- cor(d[[def_col]], d$holdout_def_epa, use = "complete.obs")
-    }
-  }
-  szn_row
-})
-
-cli::cli_h2("Per-season correlations with holdout EPA (offense)")
-per_season |>
-  select(season, n, r_raw_off, all_of(paste0("r_", variant_sfxs, "_off"))) |>
-  mutate(across(starts_with("r_"), \(x) round(x, 3))) |>
-  print(n = Inf)
-
-cli::cli_h2("Average across all seasons")
-mean_r <- per_season |>
-  summarise(across(starts_with("r_"), \(x) mean(x, na.rm = TRUE)))
-
-baseline_off <- mean_r$r_baseline_off
-baseline_def <- mean_r$r_baseline_def
-raw_off      <- mean_r$r_raw_off
-raw_def      <- mean_r$r_raw_def
-
-summary_tbl <- bind_rows(
-  tibble(phase = "Offense", variant = "Raw (no opp adj)", mean_r = raw_off, delta = raw_off - baseline_off),
-  tibble(phase = "Defense", variant = "Raw (no opp adj)", mean_r = raw_def, delta = raw_def - baseline_def),
-  map_dfr(variant_sfxs, function(sfx) {
-    r_off <- mean_r[[paste0("r_", sfx, "_off")]]
-    r_def <- mean_r[[paste0("r_", sfx, "_def")]]
-    bind_rows(
-      tibble(phase = "Offense", variant = sfx, mean_r = r_off, delta = r_off - baseline_off),
-      tibble(phase = "Defense", variant = sfx, mean_r = r_def, delta = r_def - baseline_def)
-    )
-  })
-) |>
-  mutate(across(c(mean_r, delta), \(x) round(x, 4))) |>
-  arrange(phase, desc(mean_r))
-
-print(summary_tbl, n = Inf)
-
-cli::cli_h2("Offense ranking (best to worst vs baseline)")
-summary_tbl |>
-  filter(phase == "Offense") |>
-  arrange(desc(mean_r)) |>
-  print()
-
-cli::cli_h2("Defense ranking (best to worst vs baseline)")
-summary_tbl |>
-  filter(phase == "Defense") |>
-  arrange(desc(mean_r)) |>
-  print()
-
-# =============================================================================
-# VAL sanity check: baseline + best variant on 2021-2022
+# Scoring helpers
 #
-# Run sparingly. Purpose: confirm DEV results generalize to unseen seasons
-# without spending our test budget. Run baseline + the top variant only —
-# do not iterate on VAL to avoid inadvertently optimizing toward it.
+# score_variants(): for a results table, returns one row per variant with
+#   r_off    — train off metric vs holdout off EPA/play     (stage 1)
+#   r_def    — train def metric vs holdout def EPA/play     (stage 1)
+#   r_margin — train net (off + def) vs holdout margin/game (headline preview)
+# Each r is computed within season, then averaged across seasons.
+#
+# boot_deltas(): stratified bootstrap (teams resampled within season, same
+# resample for every variant) → paired CI on each variant's delta vs baseline.
 # =============================================================================
 
-cli::cli_h1("VAL sanity check (2021-2022) — baseline + best variant only")
-cli::cli_alert_warning("VAL is a one-way door: results seen here cannot be unseen. Use sparingly.")
+# Predictor columns: c(name = c(off_col, def_col))
+build_predictors <- function(sfxs) {
+  preds <- list(raw = c("raw_off_epa", "raw_def_epa"))
+  for (s in sfxs) preds[[s]] <- c(paste0(s, "_off"), paste0(s, "_def"))
+  preds
+}
 
-val_seasons_available <- intersect(VAL_SEASONS, seasons_available)
+# Matrix of per-season, per-variant correlations for one target.
+# idx_by_season: list of row-index vectors (one per season) into `d`
+season_cors <- function(d, idx_by_season, preds, target) {
+  sapply(names(preds), function(nm) {
+    p <- preds[[nm]]
+    x <- switch(target,
+      off    = d[[p[1]]],
+      def    = d[[p[2]]],
+      margin = d[[p[1]]] + d[[p[2]]]
+    )
+    y <- switch(target,
+      off    = d$holdout_off_epa,
+      def    = d$holdout_def_epa,
+      margin = d$holdout_margin
+    )
+    vapply(idx_by_season, function(i) cor(x[i], y[i], use = "complete.obs"), numeric(1))
+  })
+}
 
-if (length(val_seasons_available) == 0) {
-  cli::cli_alert_warning("No VAL seasons in data yet. Run 01_ingest.R to add 2021-2022.")
+score_and_boot <- function(d, preds, baseline = "baseline", n_boot = N_BOOT, seed = 2026) {
+  d <- d |> filter(!is.na(holdout_off_epa), !is.na(holdout_def_epa), !is.na(holdout_margin))
+  idx <- split(seq_len(nrow(d)), d$season)
+
+  targets <- c("off", "def", "margin")
+
+  point <- map_dfr(targets, function(tg) {
+    m <- season_cors(d, idx, preds, tg)
+    tibble(target = tg, variant = colnames(m), mean_r = colMeans(m))
+  })
+
+  set.seed(seed)
+  boot <- map_dfr(seq_len(n_boot), function(b) {
+    idx_b <- lapply(idx, function(i) sample(i, length(i), replace = TRUE))
+    map_dfr(targets, function(tg) {
+      m <- colMeans(season_cors(d, idx_b, preds, tg))
+      tibble(b = b, target = tg, variant = names(m), delta = m - m[[baseline]])
+    })
+  })
+
+  ci <- boot |>
+    group_by(target, variant) |>
+    summarise(
+      ci_lo  = quantile(delta, 0.025),
+      ci_hi  = quantile(delta, 0.975),
+      p_gt_0 = mean(delta > 0),
+      .groups = "drop"
+    )
+
+  point |>
+    group_by(target) |>
+    mutate(delta = mean_r - mean_r[variant == baseline]) |>
+    ungroup() |>
+    left_join(ci, by = c("target", "variant"))
+}
+
+print_scores <- function(scores, title) {
+  cli::cli_h2(title)
+  for (tg in c("off", "def", "margin")) {
+    lbl <- switch(tg,
+      off    = "Offense: train metric → holdout off EPA/play",
+      def    = "Defense: train metric → holdout def EPA/play",
+      margin = "Net (off + def) → holdout point margin/game"
+    )
+    cli::cli_h3(lbl)
+    scores |>
+      filter(target == tg) |>
+      arrange(desc(mean_r)) |>
+      transmute(variant,
+                mean_r = round(mean_r, 4),
+                delta  = round(delta, 4),
+                ci_95  = sprintf("[%+.4f, %+.4f]", ci_lo, ci_hi),
+                p_gt_0 = round(p_gt_0, 3)) |>
+      print(n = Inf)
+  }
+}
+
+# =============================================================================
+# Results — DEV
+# =============================================================================
+
+cli::cli_h1("DEV results (train: all but last {HOLDOUT_GAMES} games → holdout: last {HOLDOUT_GAMES} games)")
+cli::cli_alert_info("r = within-season Pearson r, averaged over {n_distinct(results$season)} seasons")
+cli::cli_alert_info("delta / ci_95 / p_gt_0 vs baseline from {N_BOOT} stratified bootstrap resamples")
+
+variant_sfxs <- map_chr(VARIANTS, "sfx")
+preds        <- build_predictors(variant_sfxs)
+
+# Naive benchmark: train-period point margin predicting holdout margin
+naive_margin_r <- results |>
+  filter(!is.na(holdout_margin), !is.na(train_margin)) |>
+  group_by(season) |>
+  summarise(r = cor(train_margin, holdout_margin), .groups = "drop") |>
+  summarise(mean(r)) |>
+  pull()
+cli::cli_alert_info("Benchmark: train point margin → holdout point margin, mean r = {round(naive_margin_r, 4)}")
+
+dev_scores <- score_and_boot(results, preds)
+print_scores(dev_scores, "DEV seasons {min(DEV_SEASONS)}-{max(DEV_SEASONS)}")
+
+# =============================================================================
+# VAL check: baseline + best DEV variant (opt-in with RUN_VAL=1)
+#
+# Run sparingly. Purpose: confirm DEV results generalize to unseen seasons.
+# Run baseline + the top variant only — do not iterate on VAL.
+# =============================================================================
+
+if (!RUN_VAL) {
+  cli::cli_alert_info("VAL ({min(VAL_SEASONS)}-{max(VAL_SEASONS)}) skipped. Set RUN_VAL=1 to run baseline + best DEV variant.")
 } else {
-  # Identify the top-performing DEV variant (by offense + defense combined r)
-  top_sfx <- summary_tbl |>
-    group_by(variant) |>
-    summarise(combined = sum(mean_r), .groups = "drop") |>
-    arrange(desc(combined)) |>
-    slice_head(n = 1) |>
+  cli::cli_h1("VAL check ({min(VAL_SEASONS)}-{max(VAL_SEASONS)}) — baseline + best DEV variant only")
+  cli::cli_alert_warning("VAL is a one-way door: results seen here cannot be unseen. Use sparingly.")
+
+  # Best DEV variant by holdout-margin r (the headline target)
+  top_sfx <- dev_scores |>
+    filter(target == "margin", variant %in% variant_sfxs) |>
+    slice_max(mean_r, n = 1) |>
     pull(variant)
 
-  top_variant <- VARIANTS[[which(map_chr(VARIANTS, "sfx") == top_sfx)]]
+  val_variants <- unique(c("baseline", top_sfx))
+  val_variants <- VARIANTS[map_chr(VARIANTS, "sfx") %in% val_variants]
 
-  val_variants <- list(
-    list(sfx = "baseline", fum = "none",           adj = "none"),
-    top_variant
-  )
-
-  val_results <- map(val_seasons_available, function(szn) {
+  val_results <- map(intersect(VAL_SEASONS, seasons_available), function(szn) {
     szn_pbp <- pbp |> filter(season == szn)
-    holdout  <- compute_holdout(szn_pbp, szn)
+    holdout <- compute_holdout(szn_pbp, szn)
+    raw     <- compute_raw_train(szn_pbp, szn)
     if (is.null(holdout)) return(NULL)
 
     variant_results <- map(val_variants, function(v) {
-      res <- adjust_season_val(szn_pbp, szn, fumble_norm = v$fum, play_adj = v$adj)
+      res <- adjust_season_val(szn_pbp, szn,
+                               fumble_norm = v$fum,
+                               play_adj    = v$adj,
+                               weight_fn   = v[["wt"]],
+                               filter_fn   = v[["flt"]])
       if (is.null(res)) return(NULL)
       res |> select(season, team,
                     !!paste0(v$sfx, "_off") := off_pred_epa,
                     !!paste0(v$sfx, "_def") := def_pred_epa)
     }) |> compact() |> reduce(full_join, by = c("season", "team"))
 
-    holdout |> left_join(variant_results, by = c("season", "team"))
+    holdout |>
+      left_join(raw, by = c("season", "team")) |>
+      left_join(variant_results, by = c("season", "team"))
   }) |> compact() |> bind_rows()
 
-  val_per_season <- val_results |>
-    filter(!is.na(holdout_off_epa)) |>
-    group_by(season) |>
-    group_split() |>
-    map_dfr(function(d) {
-      row <- tibble(season = unique(d$season))
-      row$r_baseline_off <- cor(d$baseline_off, d$holdout_off_epa, use = "complete.obs")
-      row$r_baseline_def <- cor(d$baseline_def, d$holdout_def_epa, use = "complete.obs")
-      if (top_sfx != "baseline") {
-        row[[paste0("r_", top_sfx, "_off")]] <- cor(d[[paste0(top_sfx, "_off")]], d$holdout_off_epa, use = "complete.obs")
-        row[[paste0("r_", top_sfx, "_def")]] <- cor(d[[paste0(top_sfx, "_def")]], d$holdout_def_epa, use = "complete.obs")
-      }
-      row
-    })
-
-  val_means <- val_per_season |> summarise(across(starts_with("r_"), \(x) mean(x, na.rm = TRUE)))
   cli::cli_alert_info("Top DEV variant: {top_sfx}")
-  print(val_means |> mutate(across(everything(), \(x) round(x, 4))))
+  val_scores <- score_and_boot(val_results, build_predictors(map_chr(val_variants, "sfx")))
+  print_scores(val_scores, "VAL seasons {min(VAL_SEASONS)}-{max(VAL_SEASONS)}")
 }
 
 # =============================================================================
-# TEST seasons (2023-2025) — LOCKED
+# TEST seasons (2021-2025) — LOCKED
 # =============================================================================
 #
-# DO NOT evaluate against TEST_SEASONS during development.
-# Uncomment the block below only once, at the very end of the project,
-# to report the final out-of-sample performance.
-#
-# cli::cli_h1("FINAL TEST (2023-2025) — run once only")
-# test_seasons_available <- intersect(TEST_SEASONS, seasons_available)
-# ... (run baseline + chosen production variant, report r, then stop iterating)
+# Not loaded during development (see LOAD_SEASONS). At project end, add
+# TEST_SEASONS to LOAD_SEASONS once, run baseline + the chosen production
+# variant, report r, and stop iterating.
