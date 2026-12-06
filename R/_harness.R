@@ -29,10 +29,17 @@ source(file.path(PROJ_ROOT, "R", "_wepa.R"))
 
 H_N_BOOT <- 1000L
 
+# Split: DEV by default; VAL only with RUN_VAL=1 (one-way door). TEST is never reachable here.
+H_SPLIT <- Sys.getenv("H_SPLIT", "DEV")
+stopifnot(H_SPLIT %in% c("DEV", "VAL"))
+if (H_SPLIT == "VAL" && Sys.getenv("RUN_VAL") != "1") stop("H_SPLIT=VAL requires RUN_VAL=1")
+H_SEASONS <- if (H_SPLIT == "VAL") VAL_SEASONS else DEV_SEASONS
+H_CACHE   <- file.path(PROJ_ROOT, "data", "processed", if (H_SPLIT == "VAL") "val_plays.parquet" else "dev_plays.parquet")
+
 harness_load <- function() {
-  P <- read_parquet(file.path(PROJ_ROOT, "data", "processed", "dev_plays.parquet"))
+  P <- read_parquet(H_CACHE)
   sched <- read_parquet(file.path(PROJ_ROOT, "data", "raw", "schedules.parquet")) |>
-    filter(game_type == "REG", season %in% DEV_SEASONS)
+    filter(game_type == "REG", season %in% H_SEASONS)
   lab <- label_games(sched, P |> distinct(game_id, game_date))
   TG  <- lab$team_games
 
@@ -47,7 +54,7 @@ harness_load <- function() {
 
   build_view <- function(flag, ytab) {
     set.seed(42)
-    map(DEV_SEASONS, function(s) {
+    map(H_SEASONS, function(s) {
       rows  <- which(P$season == s & P[[flag]])
       teams <- sort(unique(c(P$posteam[rows], P$defteam[rows])))
       pos <- factor(P$posteam[rows], levels = teams); def <- factor(P$defteam[rows], levels = teams)
@@ -61,10 +68,10 @@ harness_load <- function() {
       list(season = s, rows = rows, teams = teams, nt = nt, D = D, DtD = crossprod(D),
            y = y, ok = ok,
            boot = matrix(sample(which(ok), H_N_BOOT * sum(ok), replace = TRUE), H_N_BOOT))
-    }) |> set_names(DEV_SEASONS)
+    }) |> set_names(H_SEASONS)
   }
   H <- list(P = P, TG = TG, A = build_view("inA", yA), B = build_view("inB", yB))
-  cli::cli_alert_success("Harness: {nrow(P)} plays, {length(DEV_SEASONS)} seasons, views A/B")
+  cli::cli_alert_success("Harness ({H_SPLIT}): {nrow(P)} plays, {length(H_SEASONS)} seasons, views A/B")
   H
 }
 
@@ -96,7 +103,7 @@ fe_season <- function(S, v, w, ridge = 0, noadj = FALSE) {
 
 #' Ratings for every season of a view. h = list(v_off, v_def, w_off, w_def).
 #' Returns list per season: off, def, rating (= off − def_scale·def), teams.
-rate <- function(H, h, view = "A", seasons = DEV_SEASONS, def_scale = 1) {
+rate <- function(H, h, view = "A", seasons = H_SEASONS, def_scale = 1) {
   V <- H[[view]][as.character(seasons)]
   v_def <- h$v_def %||% h$v_off
   w_def <- if ("w_def" %in% names(h)) h$w_def else h$w_off
@@ -136,7 +143,7 @@ compare <- function(H, ratingsA, ratingsB, refA, refB) {
   a  <- score(H, ratingsA, "A"); a0 <- score(H, refA[ss], "A")
   b  <- score(H, ratingsB, "B"); b0 <- score(H, refB[ss], "B")
   bdA <- rowMeans(a$boot) - rowMeans(a0$boot)
-  h1 <- as.integer(ss) <= 2008
+  h1 <- as.integer(ss) <= median(as.integer(ss))   # DEV: 2001-2008 vs 2009-2015
   tibble(
     n_seasons = length(ss),
     rA = mean(a$r), dA = mean(a$r) - mean(a0$r),

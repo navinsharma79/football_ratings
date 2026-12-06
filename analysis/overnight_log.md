@@ -58,3 +58,9 @@ season z-scores); QB model coefficients from DEV QB-seasons 2002–2015; k = 160
 
 Primary claims tested: V5 > V1, V5 > V0. Secondary: V2 − V0 (schedule),
 V4 − V2 (QB terms), V1 − V0 (nfelo weights, with the overlap caveat).
+
+Frozen coefficients (view A, within-season z-scores; `R/19_val_check.R freeze`):
+- V2: R 0.475, opp_target −0.198
+- V3: R 0.493, opp_target −0.212
+- V4: R 0.417, qb_delta_m 0.134, qb_change −0.159, opp_target −0.184
+- V5: R 0.439, qb_delta_m 0.135, qb_change −0.138, opp_target −0.196

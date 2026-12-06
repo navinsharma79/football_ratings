@@ -31,7 +31,7 @@ source(file.path(Sys.getenv("FOOTBALL_RATINGS_ROOT", "/home/sb/football_ratings"
 H <- harness_load()
 P <- H$P; TG <- H$TG
 sched <- read_parquet(file.path(PROJ_ROOT, "data", "raw", "schedules.parquet")) |>
-  filter(game_type == "REG", season %in% DEV_SEASONS, !is.na(result)) |>
+  filter(game_type == "REG", season %in% H_SEASONS, !is.na(result)) |>
   left_join(P |> distinct(game_id, spread_line, game_date), by = "game_id")
 # rest days before each game per team (first game of season: 7)
 rest_tbl <- TG |> mutate(gd = as.Date(game_date)) |> arrange(season, team, gd) |>
@@ -153,7 +153,7 @@ team_features <- function(v, base_ratings) {
 # Prior season: full-season plain opp-adj EPA from all games (computed directly)
 PRIOR <- local({
   Hf <- H; Hf$P <- P |> mutate(inF = TRUE)
-  map_dfr(DEV_SEASONS, function(s) {
+  map_dfr(H_SEASONS, function(s) {
     rows <- which(P$season == s)
     d <- P[rows, ]
     m <- fixest::feols(epa ~ is_home | posteam + defteam, data = d, warn = FALSE, notes = FALSE)

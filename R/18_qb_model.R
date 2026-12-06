@@ -16,6 +16,7 @@
 # College stats for the rookie prior are not included (no keyless public source
 # for 2001-2015 college PBP); draft pick carries the rookie prior.
 #
+# options(hyp_qb_lib = TRUE) before sourcing: model and helpers only.
 # Outputs: data/processed/qb_model_dev.rds (season table, coefficients, priors),
 #          data/processed/hyp_qb_results.parquet
 # =============================================================================
@@ -27,9 +28,15 @@ ratings_named <- function(rl) map(rl, \(x) setNames(x$rating, x$teams))
 pl <- read_parquet(file.path(PROJ_ROOT, "data", "external", "nflverse", "players.parquet")) |>
   transmute(qb = gsis_id, birth = as.Date(birth_date), draft_pick, draft_year, rookie_season)
 
-dbx <- P |> filter(coalesce(qb_dropback, 0) == 1) |>
+# QB dropbacks from pbp_clean for all seasons up to the last evaluated season
+# (history for priors; never beyond the split being evaluated, so never TEST)
+dbx <- open_dataset(file.path(PROJ_ROOT, "data", "processed", "pbp_clean.parquet")) |>
+  filter(game_type == "REG", season <= !!max(H_SEASONS), qb_dropback == 1) |>
+  select(season, game_id, play_id, team = posteam, passer_player_id, rusher_player_id, epa, cpoe) |>
+  collect() |>
+  filter(!is.na(epa), !is.na(team)) |>
   mutate(qb = coalesce(passer_player_id, rusher_player_id)) |> filter(!is.na(qb)) |>
-  select(season, game_id, play_id, qb, epa, cpoe)
+  select(season, game_id, play_id, team, qb, epa, cpoe)
 
 qs <- dbx |> group_by(qb, season) |>
   summarise(n = n(), s_epa = sum(epa), cpoe = mean(cpoe, na.rm = TRUE), n_cp = sum(!is.na(cpoe)), .groups = "drop") |>
@@ -60,7 +67,7 @@ qm <- qs |> left_join(prior_feats(qs), by = c("qb", "season")) |> left_join(lg, 
 XCOLS <- c("x_pe", "x_rel", "x_cp", "x_age", "x_age2", "x_lpick", "x_rookie")
 
 fit_qb <- function(d) lm(reformulate(XCOLS, "y"), data = d, weights = n)
-fit_rows <- qm |> filter(season >= 2002, n >= 50)
+fit_rows <- qm |> filter(season >= 2002, season %in% DEV_SEASONS, n >= 50)   # always DEV
 coefs_all <- coef(fit_qb(fit_rows))
 cli::cli_h2("QB year-over-year model (all DEV, for reporting)")
 print(round(coefs_all, 4))
@@ -70,7 +77,8 @@ age_curve <- tibble(age = 22:40) |> mutate(effect = coefs_all["x_age"] * (age - 
 cli::cli_alert_info("Aging curve (EPA/db vs age 28): {paste(age_curve$age[seq(1, 19, 3)], round(age_curve$effect[seq(1, 19, 3)], 3), sep = ':', collapse = '  ')}")
 
 # LOSO priors: for season s, coefficients from QB-seasons not in s
-priors <- map_dfr(DEV_SEASONS, function(s) {
+# (VAL: coefficients from all DEV QB-seasons, frozen)
+priors <- map_dfr(H_SEASONS, function(s) {
   m <- fit_qb(fit_rows |> filter(season != s))
   qm |> filter(season == s) |> transmute(qb, season, prior = predict(m, pick(everything())) + lg)
 })
@@ -89,7 +97,7 @@ qb_features_model <- function(v, k) {
   cur <- dbx |> filter(game_id %in% tg) |> group_by(season, qb) |> summarise(cs = sum(epa), cn = n(), .groups = "drop")
   val <- cur |> full_join(priors, by = c("qb", "season")) |>
     mutate(across(c(cs, cn), \(x) coalesce(x, 0)), value = (cs + k * prior) / (cn + k))
-  tr <- dbx |> filter(game_id %in% tg) |> left_join(P |> distinct(game_id, play_id, team = posteam), by = c("game_id", "play_id")) |>
+  tr <- dbx |> filter(game_id %in% tg) |>
     left_join(val |> select(season, qb, value), by = c("season", "qb")) |>
     group_by(season, team) |> summarise(train_val = mean(value, na.rm = TRUE), dbpg = n() / n_distinct(game_id), .groups = "drop")
   VIEW[[v]]$tgt |> left_join(starters, by = c("season", "game_id", "team")) |>
@@ -100,6 +108,7 @@ qb_features_model <- function(v, k) {
     transmute(season, team, qb_delta_m = (tgt_val - train_val) * dbpg)
 }
 
+if (!isTRUE(getOption("hyp_qb_lib"))) {
 K_GRID <- c(200, 800, 1600, 3200, 6400, 1e6)   # 1e6 ≈ prior only
 res <- list()
 for (bn in names(BASES)) {
@@ -132,3 +141,4 @@ write_parquet(res, file.path(PROJ_ROOT, "data", "processed", "hyp_qb_results.par
 saveRDS(list(qs = qm, coefs = coefs_all, age_curve = age_curve, priors = priors),
         file.path(PROJ_ROOT, "data", "processed", "qb_model_dev.rds"))
 cli::cli_alert_success("Wrote hyp_qb_results.parquet and qb_model_dev.rds")
+}
