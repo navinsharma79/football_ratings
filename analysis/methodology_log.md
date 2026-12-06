@@ -281,6 +281,39 @@ Full-DEV game fits (nfelo): margin = 63·ΔR + 0.83·Δqbv − 2.1·Δ(new start
 - Market gap: nfelo + per-game QB is 0.013 behind the closing line on DEV, and
   the line's edge over nfelo is concentrated in 2001–08 (+0.068) vs 2009–15 (−0.002).
 
+### Per-game QB model (2026-12-06, `R/23_qb_game_model.R`, `R/24_qb_change_defs.R`)
+
+Starter (first dropback QB) value = (current-season EPA + k·prior) / (dropbacks + k),
+prior from the year-over-year model (aging, CPOE, draft). Game terms, home − away:
+qbv = (starter value − team's train value) × dropbacks/game, and qbc = starter ≠
+train-period primary. 168 variants (k 100–6400; current-season history incl. the
+starter's earlier target games; opponent-adjusted QB EPA; team vs league
+dropbacks/game; extra first-start/rookie-start flags), nested pick per held-out season.
+
+- Stage 1 (starter value vs his EPA/db in that game, ≥10 dropbacks): r 0.335 at
+  k 400 with history, 0.318 at the old k 1600; peaks at k 400–800. Opponent
+  adjustment ~0 here.
+- Nested pick (unanimous, 15/15 seasons, both bases): k 400, history, opponent-
+  adjusted, league dropbacks/game, qbc only.
+
+| | r (A) | Δ [95% CI] | r (B) | Δ B |
+|---|---|---|---|---|
+| nfelo alone | 0.422 | — | 0.384 | — |
+| nfelo + old qb_game (k 1600) | 0.444 | +0.022 [+0.002, +0.041] | 0.389 | +0.005 |
+| nfelo + per-game QB model | **0.449** | +0.027 [+0.006, +0.047] | 0.402 | +0.018 |
+| (vs old qb_game) | | +0.005 [−0.002, +0.012] | | +0.013 |
+| closing spread | 0.457 | | 0.440 | |
+
+Same pattern on plain (0.404 → 0.435). RMSE 14.0 points (nfelo).
+Full-DEV fit (nfelo): margin = 64·ΔR + 0.87·Δqbv − 2.1·Δqbc + 3.1 home. qbv is in
+EPA/game, so ~0.87 points per expected EPA: close to 1, as it should be.
+- First-start and rookie-start flags hurt (−0.003 to −0.005 in the variant means).
+- QB-change definition (`R/24`): "different from the previous game's starter" or
+  "first start of the season" do worse than "not the train-period primary"
+  (−0.005 to −0.009, both halves); combining them adds nothing. 24% of
+  target team-games have a non-primary starter; the −2 points applies to a
+  starter who took over mid-season too, beyond what his EPA value says.
+
 ## Validation Framework (v1, superseded)
 
 **Design:** within-season train/holdout split  
