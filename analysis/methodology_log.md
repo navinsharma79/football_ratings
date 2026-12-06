@@ -158,6 +158,71 @@ INT ×0.25 +0.005; others ≈ 0. Single offensive weights: all |Δ| ≤ 0.003.
 
 ---
 
+### Step 3: point-margin model and wEPA + opponent adjustment (2026-12-06, `R/09_margin_model.R`)
+
+Two-way FE opponent adjustment per season on the cell features, × plays per
+team-game, then ridge to train margin with leave-one-season-out CV.
+
+- Fitted cell weights (pass/rush × field/RZ × early/late, def parts, ST) do not
+  beat equal weighting: CV picks the largest λ. Unit weights: offense ≈ 0.76,
+  defense ≈ 0.50 relative to raw EPA scale.
+- nfelo wEPA weights applied play-level, then opponent-adjusted: **0.501**
+  (vs plain opp-adj 0.475). Fitted off/def scale on top (H2): 0.498.
+
+### wEPA weight refit inside the opp-adjusted model (2026-12-06, `R/10_wepa_refit.R`)
+
+Honest test of the nfelo weights (tuned on 1999–2019, overlapping DEV): refit them
+by L-BFGS-B on DEV leave-one-season-out, scoring the held-out season.
+
+| Variant | LOSO r | Δ vs plain adj | 95% CI | P(>plain) |
+|---|---|---|---|---|
+| plain EPA, opp adj | 0.475 | — | — | — |
+| nfelo weights (fixed), opp adj | 0.501 | +0.026 | [−0.004, +0.057] | 0.96 |
+| refit all 15 weights | 0.481 | +0.006 | [−0.023, +0.033] | 0.65 |
+| refit 4 defensive weights (adj, 3rd, FG, INT) | 0.485 | +0.010 | [−0.011, +0.032] | 0.80 |
+
+- Refits land near nfelo on defense (d_adj −0.22..−0.28 ≈ ×0.75; FG → 0; INT ×0.3;
+  3rd-down ×0.4) but offense weights flip sign vs nfelo (QB rush, non-2nd-down rush).
+  15 free weights on 15 seasons overfit; the fixed nfelo set does best.
+- Can't separate "nfelo weights are genuinely good" from "nfelo weights saw DEV".
+  The defensive direction is robust across folds. VAL (2016–2020 also inside
+  nfelo's tuning window) can't settle it either; only 2021+ could, and that is TEST.
+- Working choice: keep the defensive structure (overall def ×~0.8, FG/INT/3rd-down
+  downweighting), treat offense weights as unproven.
+
+### DVOA comparison, point-in-time (2026-12-06, `R/ext_dvoa_*.R`, `R/11_dvoa_compare.R`)
+
+Week-13 DVOA snapshots from archived FO pages/articles (season and week verified by
+W-L against nflverse records): 2003–2006, 2008, 2010, 2012 in DEV (2006 through
+week 12); 2017–18 (VAL) and 2023/2025 (TEST) stored, unscored. Contemporaneous
+final articles 2003–2020 (except 2009) pair with them for the last-4 inference
+L4 = (final·n_all − wk13·n_first)/n_last per unit (off/def/ST plays from our PBP).
+
+DEV, 7 seasons, 224 team-seasons, r with last-4 margin/game:
+
+| Rating | r | Δ vs week-13 DVOA | 95% CI |
+|---|---|---|---|
+| week-13 DVOA (total) | 0.474 | — | — |
+| week-13 weighted DVOA | 0.481 | +0.007 | [−0.009, +0.024] |
+| week-13 DVOA off − def (no ST) | 0.460 | −0.014 | [−0.036, +0.008] |
+| our plain EPA, opp adj | 0.458 | −0.017 | [−0.058, +0.027] |
+| our EPA + nfelo weights, opp adj | 0.484 | +0.010 | [−0.041, +0.062] |
+| our refit def4, opp adj (LOSO) | 0.469 | −0.006 | [−0.055, +0.047] |
+
+- Stage 1: r(week-13 DVOA, inferred last-4 DVOA) = 0.488.
+- The inference works: inferred last-4 DVOA vs last-4 margin r = 0.869 (concurrent,
+  so this is a check, not a competitor). Contemporaneous final DVOA (contains the
+  holdout) r = 0.674.
+- Vintage drift: contemporaneous finals vs FO's late-2020 re-run, r 0.93 (2003)
+  to 0.99+ (2006+), mean |Δ| 1.3–5 pts. The re-run table is a different formula
+  from what was published in 2001–2005.
+- DVOA, wDVOA, and our opp-adjusted EPA are statistically tied on this sample. The
+  CI on a difference is ±0.05: seven seasons can't separate systems within ~0.03.
+  DVOA's ST component adds +0.014 (DVOA total vs off−def), consistent with ST
+  mattering at the margin even though our ST components didn't.
+
+---
+
 ## Validation Framework (v1, superseded)
 
 **Design:** within-season train/holdout split  
