@@ -22,6 +22,7 @@
 #          nested pick (variant chosen on the other 14 seasons per held-out
 #          season) compared with the base and with the current qb_game spec
 #          (k 1600, no hist, no oppadj, team dbpg, qbc).
+# options(qb_game_lib = TRUE) before sourcing: helpers only.
 # Output: data/processed/qb_game_model_dev.parquet
 # =============================================================================
 
@@ -85,6 +86,7 @@ qb_game_feats2 <- function(v, k, hist, oppadj, dbpg_lg) {
               qbc = as.numeric(is.na(qb) | qb != primary), first_start, rookie_start)
 }
 
+if (!isTRUE(getOption("qb_game_lib"))) {
 # --- variants --------------------------------------------------------------------------------
 GRID <- expand_grid(k = c(100, 200, 400, 800, 1600, 3200, 6400), hist = c(FALSE, TRUE), oppadj = c(FALSE, TRUE),
                     dbpg_lg = c(FALSE, TRUE), flags = c("qbc", "qbc+first", "qbc+first+rookie")) |>
@@ -147,3 +149,4 @@ print(cal |> mutate(across(where(is.double), \(x) round(x, 3))))
 write_parquet(res |> left_join(cal, by = "base"), file.path(PROJ_ROOT, "data", "processed", "qb_game_model_dev.parquet"))
 write_parquet(stage1, file.path(PROJ_ROOT, "data", "processed", "qb_game_model_stage1_dev.parquet"))
 cli::cli_alert_success("Wrote qb_game_model_dev.parquet, qb_game_model_stage1_dev.parquet")
+}

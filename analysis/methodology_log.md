@@ -314,6 +314,35 @@ EPA/game, so ~0.87 points per expected EPA: close to 1, as it should be.
   target team-games have a non-primary starter; the −2 points applies to a
   starter who took over mid-season too, beyond what his EPA value says.
 
+### Non-QB player values (2026-12-06, `R/25_player_value.R`; data: nflverse depth charts 2001–2015, gitignored)
+
+Multi-season value per player (year-over-year model: decayed prior value/game,
+age, age², draft pick, rookie; LOSO), blended with this season's train games
+(k games), entered per game as Σ value × (present − train presence share),
+home − away, on top of nfelo + the per-game QB model. Groups:
+- off (RB/WR/TE): EPA above average on rushes and catches. Catches only:
+  incomplete-pass receivers are missing in nflverse 2003–2008.
+- def: split −EPA of credited sacks, INTs, passes defensed, forced fumbles
+  (QB hits/TFL missing 2002–05/2002–08). Present = any credit or tackle.
+- OL: pregame depth-chart starters (LT LG C RG RT). Depth charts are a pregame
+  view: only 41% of new QB starters show on that week's chart; 2004 is poor (62%
+  QB match). Scored as missing regulars, or experience-weighted change.
+
+Year-over-year value/game r: off 0.59, def 0.49. Aging (vs 27, given prior):
+off −0.04 at 30, −0.07 at 34; def −0.07 at 30, −0.16 at 34 (EPA/game).
+
+Stage 1 (term → that unit's EPA/play in the game vs train; 1 sd of term):
+off +0.006 EPA/play (t ≈ 2), def −0.006 allowed (t ≈ −1.8): right direction,
+≈ 0.4 points/game each. OL: missing starters ~0; experience wrong sign (t −2.2).
+
+Stage 2 (game margin, nested over k 2–16, Δ vs nfelo + QB model 0.449):
+off −0.002, def 0.000, OL −0.003, all −0.004 (view B ≤ 0). Same on plain.
+
+**Conclusion:** non-QB absences have a real but ~0.4-point effect per unit,
+below what 960 DEV games can detect; adding them costs fit noise. Not in the
+predictor. Revisit only with better data (snap counts/participation exist from
+2012/2016, mostly outside DEV) or a pooled multi-unit prior from the literature.
+
 ## Validation Framework (v1, superseded)
 
 **Design:** within-season train/holdout split  

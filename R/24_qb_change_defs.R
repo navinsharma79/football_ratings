@@ -7,8 +7,8 @@
 #   new_season starter's first start of the season
 # DEV, game-level metric, views A and B; Δ vs primary.
 # =============================================================================
-src <- readLines(file.path(Sys.getenv("FOOTBALL_RATINGS_ROOT", "/home/sb/football_ratings"), "R", "23_qb_game_model.R"))
-eval(parse(text = src[1:(grep("^feat_cache", src) - 1)]))
+options(qb_game_lib = TRUE)
+source(file.path(Sys.getenv("FOOTBALL_RATINGS_ROOT", "/home/sb/football_ratings"), "R", "23_qb_game_model.R"))
 prev <- function(v) {
   st <- TG |> select(season, game_id, team, game_num) |> left_join(starters, by = c("season", "game_id", "team")) |>
     arrange(season, team, game_num) |> group_by(season, team) |>
