@@ -1,0 +1,42 @@
+id,family,source,desc,data_needed,status
+inj_qb_report,personnel,538; nfelo,QB listed out/doubtful on injury report before holdout games,nflverse injuries (2009+),pullable (nflreadr load_injuries)
+inj_star_nonqb,personnel,user; Cole,Star non-QB (top-N by AV or snaps) missing holdout games scaled by position value,nflverse injuries + snap counts (2012+) + AV,pullable
+snap_share_ol,personnel,Riske/PFF (OL continuity),Offensive line continuity: starting-5 snap share changes,nflverse snap counts (2012+),pullable
+snap_share_secondary,personnel,Riske/PFF (coverage),Secondary continuity,nflverse snap counts (2012+),pullable
+qb_age_curve,personnel,Cole,QB value prior adjusted by age/experience,nflverse players/rosters,pullable
+rookie_qb_prior,personnel,Cole; 538,Rookie QB prior from draft position,nflverse draft picks,pullable
+qb_prior_draft,personnel,538 (QB VALUE),QB prior blended with draft capital for low-sample QBs,nflverse draft picks,pullable
+backup_qb_quality,personnel,nfelo,Backup QB career value when starter injured,pbp (have),testable later (part of qb_delta)
+pressure_rate_ngs,pass rush,Riske/PFF; Baldwin,Pressure rate (more stable than sacks),PFF/NGS (2016+; paid),unavailable
+pass_rush_win_rate,pass rush,ESPN (Burke),PRWR/RBWR,ESPN (2017+ public tables only),partially scrapeable; VAL/TEST years only
+run_block_win_rate,run game,ESPN (Burke),RBWR,ESPN (2017+),VAL/TEST years only
+play_action_rate,scheme,Syed; Baldwin,Play-action rate and PA EPA split,FTN charting (2022+),TEST years only
+motion_rate,scheme,Syed,Pre-snap motion rate,FTN charting (2022+),TEST years only
+personnel_groupings,scheme,Syed; Sumer,11/12/21 personnel tendencies,FTN/participation (2016+),VAL/TEST years only
+coverage_shell,scheme,Syed; Riske,Defensive coverage tendencies (MOFO/MOFC),FTN charting,TEST years only
+pff_grades,player grades,PFF; Riske,Team aggregate PFF grades as predictors,PFF (paid),unavailable
+sumer_grades,player grades,Sumer Sports,Sumer player grades aggregated to team,Sumer (site),check terms; not pulled
+cpoe_qb_prior,passing,Baldwin,QB CPOE as stable skill input to QB prior,pbp (have),testable later
+epa_cpoe_composite,passing,Baldwin (rbsdm EPA+CPOE composite),QB composite = .2*CPOE + EPA/play,pbp (have),testable later
+xpass_proe_neutral,tendency,Baldwin (PROE); Cole,Neutral-situation pass rate over expected as team feature,pbp (have),testable later
+early_down_pass_rate,tendency,Baldwin; Syed,Early-down pass rate in neutral situations,pbp (have),testable later
+fourth_down_aggression,coaching,Burke (4th-down bot); Baldwin,Go-rate over expected on 4th down as coaching quality,pbp (have),testable later
+coach_quality_prior,coaching,Cole,Coach fixed effect from prior seasons,schedules (have coach names),testable later
+st_fg_over_expected,special teams,FO; own component test,Kicker FG% over expected by distance as stable skill,pbp (have),tested in 07 (stable but not predictive)
+st_punt_net,special teams,FO,Punter net over expected,pbp (have),tested in 07
+weather_wind,environment,Burke,Downweight high-wind games' passing plays,pbp wind (have),testable later
+dome_road,environment,own,Dome team playing outdoors in holdout,schedules (have),testable later
+travel_tz,environment,538; nfelo,Time-zone travel in holdout games,schedules + stadium coords,pullable
+rest_bye,environment,538; nfelo,Bye/short week in holdout,schedules (have),tested (rest_target)
+market_total,market,own,Implied team totals (spread+total) for offense/defense split,schedules (have),testable later
+market_moves,market,own,Line movement open→close,not in nflverse,unavailable
+elo_nfelo_ratings,benchmark,nfelo,nfelo Elo as a benchmark/feature,nfelo GitHub (pullable),pullable
+fpi_benchmark,benchmark,ESPN FPI (Burke),FPI ratings as benchmark,ESPN (scrape; 2015+),VAL/TEST mostly
+sumer_benchmark,benchmark,Sumer,Sumer team ratings as benchmark,Sumer site,not pulled
+college_havoc_def,college,Connelly (havoc),Defensive havoc rate as defense feature,pbp (have),tested (mask havoc)
+college_line_yards,college,FO/Connelly (line yards),Adjusted line yards for run game,pbp (have),testable later
+college_returning_production,college,Connelly,Returning production (prior season continuity) analogue for in-season roster churn,rosters + snaps,pullable
+college_fei_possession,college,Fremeau (FEI),Possession efficiency opp-adjusted,pbp (have),tested (drive level)
+college_iso_ppp,college,Connelly (IsoPPP),EPA on successful plays,pbp (have),tested (isoppp)
+college_points_per_trip,college,Connelly (finishing drives),Points per trip inside the 40,pbp (have),testable later
+college_field_position,college,Connelly,Average starting field position,pbp (have),testable later
