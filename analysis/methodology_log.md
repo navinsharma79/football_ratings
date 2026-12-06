@@ -370,6 +370,28 @@ shrinkage; Δ vs the pooled base + QB (nfelo 0.449, plain 0.435):
 **Conclusion:** keep ST pooled in the base rating. Predictor unchanged: nfelo
 EPA (all plays) + per-game QB model + home.
 
+### College stats for the rookie QB prior (2026-12-06, `R/27_college_qb.R`; CFBD API, raw pulls gitignored)
+
+CFBD season passing stats exist effectively from 2008 (passers: 1998/2001 0,
+2004 1, 2006 74, 2008 293, 2010+ full FBS), so only DEV rookie classes
+2009–2015 can use them. 88 of 124 NFL QBs with rookie years 2009–2015 matched
+by name (86 also by college); 30 rookie seasons and 26 second seasons with
+≥50 dropbacks have college stats. 11 API calls used.
+
+Target: NFL EPA/dropback minus the model's draft-based prior (LOSO).
+- In-sample, rookie-year residual correlates with last-season college adjusted
+  yards/attempt (r 0.47, t 2.8) and completion % (0.40). Leave-one-class-out it
+  collapses: r 0.13, RMSE 0.136 vs 0.132 without (worse). Second-year signs flip.
+  30 QB-seasons from 6 classes, dominated by a few big rookie years (2012).
+- The draft-based prior itself has no skill on rookies: LOSO r −0.05 over 95
+  rookie QB-seasons 2002–2015. A rookie × draft-pick term lifts it to 0.09–0.10
+  with no RMSE gain (0.1353 → 0.1346).
+
+**Conclusion:** rookie QB seasons are close to unpredictable from draft position
+or college passing stats on DEV-sized samples. No change to the QB model. The
+per-game QB model's in-season updating (k 400) carries rookies after a few
+starts. Revisit only with more classes (TEST-era data stays locked).
+
 ## Validation Framework (v1, superseded)
 
 **Design:** within-season train/holdout split  
