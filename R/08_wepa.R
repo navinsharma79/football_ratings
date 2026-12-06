@@ -45,15 +45,8 @@ PROC_DIR <- file.path(PROJ_ROOT, "data", "processed")
 source(file.path(PROJ_ROOT, "R", "_split.R"))
 
 N_BOOT  <- 2000L
-EPA_CAP <- 10
 
-# nfelo all-time weights (multiplier = 1 + x)
-W <- list(
-  qb_rush = 1.15, n2d_rush = 1.30, inc_depth = -0.69, nonsack_fum = -0.60,
-  int = -0.15, goalline = -1.00, wp_scale = -0.55,
-  d_qb_rush = 1.17, d_n2d_rush = 1.49, d_inc_depth = -1.00, d_sack_fum = -0.90,
-  d_int = -0.75, d_fg = -0.85, d_third_pos = -0.45, d_adj = -0.20
-)
+source(file.path(PROJ_ROOT, "R", "_wepa.R"))   # WEPA_W, add_wepa_factors()
 
 # =============================================================================
 # Load
@@ -85,50 +78,13 @@ train_game_ids <- split_labels$train_game_ids
 # Per-play weight factors (one column per feature, multiplier form)
 # =============================================================================
 
-pbp <- pbp |>
-  mutate(
-    .scr   = coalesce(qb_scramble, 0) == 1,
-    .flost = coalesce(fumble_lost, 0) == 1,
-    .sack  = coalesce(sack, 0) == 1,
-    .int   = coalesce(interception, 0) == 1,
-    .inc   = coalesce(incomplete_pass, 0) == 1 & !.int,
-    .run   = coalesce(rush_attempt, 0) == 1 & coalesce(qb_dropback, 0) != 1,
-    .n2d   = coalesce(down, 0) == 2 & .run &
-             coalesce(yardline_100, 0) > 20 & coalesce(yardline_100, 100) < 85 &
-             !.scr & !.flost & epa < 0,
-    # depth sigmoid in [-0.36 at 0 air yards, → +1 deep]; NA depth → no effect
-    .depth = coalesce(2 * (1 / (1 + exp(-0.1 * air_yards + 0.75)) - 0.5), 0),
-    # win-prob bell: +0.49 at wp = .5, → -0.5 at the tails
-    .wpb   = if_else(wp <= 0.5,
-                     1 / (1 + exp(-10 * (2 * wp - 0.5))) - 0.5,
-                     1 / (1 + exp(-10 * (2 * (1 - wp) - 0.5))) - 0.5),
-    .wpb   = coalesce(.wpb, 0)
-  ) |>
-  transmute(
-    season, game_id, posteam, defteam, epa, phase, epa_valid,
-    # offense factors
-    f_qb_rush     = if_else(.scr & !.flost, 1 + W$qb_rush, 1),
-    f_n2d_rush    = if_else(.n2d, 1 + W$n2d_rush, 1),
-    f_inc_depth   = 1 + if_else(.inc, W$inc_depth * .depth, 0),
-    f_nonsack_fum = if_else(!.sack & .flost, 1 + W$nonsack_fum, 1),
-    f_int         = if_else(.int, 1 + W$int, 1),
-    f_goalline    = if_else(coalesce(yardline_100, 99) < 3 & coalesce(down, 4) < 4, 1 + W$goalline, 1),
-    f_wp_scale    = 1 - W$wp_scale * .wpb,
-    # defense factors
-    g_qb_rush     = if_else(.scr & !.flost, 1 + W$d_qb_rush, 1),
-    g_n2d_rush    = if_else(.n2d, 1 + W$d_n2d_rush, 1),
-    g_inc_depth   = 1 + if_else(.inc, W$d_inc_depth * .depth, 0),
-    g_sack_fum    = if_else(.sack & .flost, 1 + W$d_sack_fum, 1),
-    g_int         = if_else(.int, 1 + W$d_int, 1),
-    g_fg          = if_else(play_type == "field_goal", 1 + W$d_fg, 1),
-    g_third_pos   = if_else(coalesce(down, 0) == 3 & epa > 0, 1 + W$d_third_pos, 1),
-    g_adj         = 1 + W$d_adj
-  )
+pbp <- add_wepa_factors(pbp)
 
-OFF_FEATURES <- c("qb_rush", "n2d_rush", "inc_depth", "nonsack_fum", "int", "goalline", "wp_scale")
-DEF_FEATURES <- c("qb_rush", "n2d_rush", "inc_depth", "sack_fum", "int", "fg", "third_pos", "adj")
+W            <- WEPA_W
+OFF_FEATURES <- WEPA_OFF_FEATURES
+DEF_FEATURES <- WEPA_DEF_FEATURES
 
-cap <- function(x) pmin(pmax(x, -EPA_CAP), EPA_CAP)
+cap <- function(x) pmin(pmax(x, -WEPA_CAP), WEPA_CAP)
 
 # =============================================================================
 # Variants: each defines the off value and def value per play, plus aggregation
