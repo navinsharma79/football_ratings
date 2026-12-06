@@ -109,3 +109,22 @@ Every rating gets the same add-ons, fit the same way (LOSO over the 7 seasons):
 The add-ons help DVOA as much as ours: the big gains are information (who
 plays QB, who you play), not a better per-play metric. On the per-play metric
 itself, our nfelo-weighted EPA and DVOA are within noise of each other.
+
+## Questions for the morning
+1. **Metric.** The schedule term's gain says the agreed metric (rating vs
+   last-4 margin/game) rewards knowing the holdout opponents. Should the
+   main metric become game-level (predict each holdout game's margin from
+   both teams' ratings + home field)? It's more powerful, it's how nfelo/538
+   are scored, and it separates "better rating" from "better schedule handling".
+2. **What counts as "our rating".** The QB terms and schedule are prediction-layer
+   information, not a per-play metric. Report two products: (a) the team rating
+   (nfelo-weighted, opp-adjusted EPA), (b) the game predictor (rating + QB +
+   schedule)?
+3. **Rookie QB prior.** Draft pick only right now. College stats need a source
+   (CFBD needs an API key; cfbfastR GitHub data likely starts ~2014). Want me to
+   get a CFBD key or skip?
+4. **Push.** All work is committed locally on master (b8d435a onward) but not
+   pushed. OK to push? Raw DVOA/FTN pages are kept out of git (`data/external/`).
+
+Not done / left open: injury-report data (QB "out" lists, 2009+), ST components
+inside the final model, more play-level variants (screen says low yield).
