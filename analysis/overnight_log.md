@@ -64,3 +64,34 @@ Frozen coefficients (view A, within-season z-scores; `R/19_val_check.R freeze`):
 - V3: R 0.493, opp_target −0.212
 - V4: R 0.417, qb_delta_m 0.134, qb_change −0.159, opp_target −0.184
 - V5: R 0.439, qb_delta_m 0.135, qb_change −0.138, opp_target −0.196
+
+## VAL result (single look, 2026-12-06, `H_SPLIT=VAL RUN_VAL=1 Rscript R/19_val_check.R val`)
+
+| id | VAL r (A) | by season 2016–2020 | view B r |
+|---|---|---|---|
+| V0 plain opp-adj | 0.485 | .551 .420 .518 .435 .501 | 0.366 |
+| V1 nfelo opp-adj | 0.514 | .616 .352 .530 .504 .566 | 0.371 |
+| V2 V0 + schedule | 0.539 | .573 .502 .525 .483 .612 | 0.392 |
+| V3 V1 + schedule | 0.578 | .642 .425 .557 .588 .680 | 0.393 |
+| V4 V0 + QB model + QB change + schedule | 0.577 | .653 .467 .522 .648 .596 | 0.427 |
+| **V5 V1 + QB model + QB change + schedule** | **0.605** | .704 .401 .552 .706 .664 | 0.426 |
+
+| comparison | Δ A | 95% CI | p | Δ B |
+|---|---|---|---|---|
+| V5 vs V1 (primary) | +0.092 | [+0.027, +0.157] | 0.003 | +0.056 |
+| V5 vs V0 (primary) | +0.120 | [+0.041, +0.200] | 0.003 | +0.060 |
+| V2 vs V0 (schedule) | +0.054 | [+0.003, +0.104] | 0.016 | +0.026 |
+| V4 vs V2 (QB terms) | +0.038 | [−0.019, +0.096] | 0.095 | +0.035 |
+| V1 vs V0 (nfelo weights) | +0.028 | [−0.025, +0.080] | 0.181 | +0.005 |
+
+Week-13 DVOA, 2017–2018 only: DVOA 0.405; V0 0.469, V1 0.441, V5 0.476 (2
+seasons, CIs ±0.1). Not like-for-like: V5 uses the holdout schedule, DVOA doesn't.
+
+Reading:
+- Both primary claims hold on VAL, with larger gains than on DEV (+0.079 there).
+- The schedule term is the most solid single piece; QB terms add on top in both
+  splits but aren't individually significant on 5 VAL seasons.
+- nfelo weights: +0.028 on VAL, not significant, and VAL 2016–19 is inside
+  nfelo's tuning window. Their honest value is still unknown; only TEST can settle it.
+- VAL has now been used. Further changes should be judged on DEV; the next
+  independent check is TEST at the end of the project.
