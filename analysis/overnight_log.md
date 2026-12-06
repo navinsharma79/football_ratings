@@ -95,3 +95,17 @@ Reading:
   nfelo's tuning window. Their honest value is still unknown; only TEST can settle it.
 - VAL has now been used. Further changes should be judged on DEV; the next
   independent check is TEST at the end of the project.
+
+## Like-for-like DVOA comparison (DEV, 7 snapshot seasons, `R/20_dvoa_fair.R`)
+Every rating gets the same add-ons, fit the same way (LOSO over the 7 seasons):
+
+| rating | alone | + schedule | + QB model + QB change + schedule |
+|---|---|---|---|
+| week-13 DVOA | 0.474 | 0.521 | 0.558 |
+| week-13 weighted DVOA | 0.481 | 0.522 | 0.558 |
+| plain EPA opp-adj | 0.458 | 0.526 | 0.564 |
+| nfelo EPA opp-adj | 0.484 | 0.543 | 0.581 (+0.023 vs DVOA, [−0.015, +0.064]) |
+
+The add-ons help DVOA as much as ours: the big gains are information (who
+plays QB, who you play), not a better per-play metric. On the per-play metric
+itself, our nfelo-weighted EPA and DVOA are within noise of each other.

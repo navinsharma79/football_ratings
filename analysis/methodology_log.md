@@ -223,6 +223,20 @@ DEV, 7 seasons, 224 team-seasons, r with last-4 margin/game:
 
 ---
 
+### Hypothesis program and VAL check (2026-12-06, `R/_harness.R`, `R/13`–`R/20`)
+
+Full detail in `analysis/overnight_log.md`; catalog in `analysis/hypotheses.csv`.
+
+- ~750 ideas/variants catalogued (685 play-level variants of ~75 ideas, ~35
+  team-level, 41 backlog needing data we don't have). Screened per idea with
+  nested parameter choice, BH q < 0.10, both DEV halves, replication view B.
+- No play-level weighting idea survives. Team-level survivors: QB change in the
+  holdout, holdout schedule strength. Multi-season QB model (CPOE, aging curve,
+  draft prior) adds a value-based QB term.
+- Single VAL look (pre-declared in 0ad5715): nfelo EPA + QB model + QB change +
+  schedule = 0.605 vs nfelo alone 0.514 and plain 0.485. VAL is now used.
+- Like-for-like vs week-13 DVOA on DEV: tied within noise (our best +0.023).
+
 ## Validation Framework (v1, superseded)
 
 **Design:** within-season train/holdout split  

@@ -20,9 +20,11 @@ PROJ_ROOT <- Sys.getenv("FOOTBALL_RATINGS_ROOT", "/home/sb/football_ratings")
 pd <- file.path(PROJ_ROOT, "data", "processed")
 
 play <- read_parquet(file.path(pd, "hyp_play_results.parquet")) |> mutate(level = "play")
-team <- if (file.exists(file.path(pd, "hyp_team_results.parquet")))
-  read_parquet(file.path(pd, "hyp_team_results.parquet")) |>
-    mutate(level = "team", family = "team feature", source = NA_character_, desc = coefs) else NULL
+team_files <- c("hyp_team_results.parquet", "hyp_team2_results.parquet", "hyp_qb_results.parquet")
+team <- map_dfr(team_files[file.exists(file.path(pd, team_files))], \(f)
+  read_parquet(file.path(pd, f)) |> mutate(level = "team", family = sub("hyp_(.*)_results.parquet", "\\1", f),
+                                           source = NA_character_, desc = coefs)) |>
+  distinct(id, base, .keep_all = TRUE)
 res <- bind_rows(play, team) |> filter(!is.na(rA))
 
 res <- res |>
