@@ -343,6 +343,33 @@ below what 960 DEV games can detect; adding them costs fit noise. Not in the
 predictor. Revisit only with better data (snap counts/participation exist from
 2012/2016, mostly outside DEV) or a pooled multi-unit prior from the literature.
 
+### Special teams in the game predictor (2026-12-06, `R/26_special_teams.R`)
+
+The harness ratings pool ST plays (106,798 of 627,253: kickoffs, punts, FG, XP)
+with scrimmage plays. Tested on top of the per-game QB model, nested over
+shrinkage; Δ vs the pooled base + QB (nfelo 0.449, plain 0.435):
+
+| spec | Δ nfelo [95% CI] | Δ plain | Δ B (nfelo) |
+|---|---|---|---|
+| scrimmage only (ST weight 0) | −0.009 [−0.022, +0.002] | −0.003 | −0.026 |
+| scrimmage + ST net term | −0.001 | +0.001 | −0.007 |
+| scrimmage + 5 ST components (FG/XP, punt, punt return, KO return, KO coverage) | −0.008 [−0.016, −0.001] | −0.006 | −0.017 |
+| … FG/XP replaced by multi-season kicker value | −0.010 | −0.006 | −0.004 |
+| pooled + extra ST net term | −0.002 | −0.003 | −0.001 |
+| pooled + multi-season kicker value | 0.000 [−0.007, +0.007] | 0.000 | +0.008 |
+
+- ST belongs in the rating, and the pooled opponent adjustment already weights
+  it about right: dropping ST hurts, separate weights or components don't help.
+- Kicker value (most recent kicker before the game; FG points above expected by
+  distance/dome/era + XP above expected; career-decayed, shrunk) adds nothing
+  and its coefficient is negative (−1.6 to −2.5 points per point/game). The
+  first version used raw FG/XP EPA per attempt; same sign. Not a usable signal.
+- The ST shrinkage grid (k plays) never mattered: team features are z-scored
+  within season, so uniform shrinkage only rescales.
+
+**Conclusion:** keep ST pooled in the base rating. Predictor unchanged: nfelo
+EPA (all plays) + per-game QB model + home.
+
 ## Validation Framework (v1, superseded)
 
 **Design:** within-season train/holdout split  
