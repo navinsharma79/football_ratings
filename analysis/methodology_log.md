@@ -1015,3 +1015,24 @@ Results (INT model, no caps, λ nested; view A, future margin):
 - Strong era split: 2001–08 +0.009 to +0.012 vs the other third-down options, 2009–15 −0.014 to −0.019.
 
 Open: understand the era split (4th-down aggressiveness? offenses built to convert?) before settling third downs.
+
+---
+
+## Third-down era split (2026-12-07, `R/34_third_down_era.R`)
+
+Option (c) − (a) by season:
+- 2001–08: +.017, +.046, −.020, −.053, +.043, +.007, −.012, +.045 (mean +0.009)
+- 2009–15: +.002, −.026, +.033, +.029, −.005, −.077, −.085 (mean −0.019)
+
+The era difference of −0.028 has a season-permutation p of 0.22: noise, driven mostly by 2014–15. (c) moves season r by up
+to ±0.08 while averaging about zero, so third-down handling is high-variance.
+
+Repeatability by era:
+- Offense: c 0.64 / 0.70, B (full season) 0.37 / 0.37, split-half r of conversion over expected 0.35 / 0.24.
+- Defense: c 0.43 / 0.37, B 0.16 / 0.08, split-half r 0.07 / −0.09. Defensive third-down skill beyond early downs doesn't
+  repeat in 2009–15.
+
+Fourth-down go rate 12.8% / 12.3%; 3rd-down conversion 39.4% / 39.7%; the convert–fail EPA gap grew by 0.1–0.2 per bucket. The
+4th-down shift is post-2018 (VAL/TEST), so **the third-down lookup must be rebuilt from recent seasons before scoring TEST.**
+
+Same-era constants: −0.0005 vs all-DEV constants, so constant drift isn't the cause.
