@@ -20,6 +20,7 @@
 # predictor will supply a prior).
 # Score: r(prediction, home margin) within season and week bucket (2–4,
 # 5–8, 9–12, 13–17), averaged over seasons; paired bootstrap over games.
+# options(weekly_lib = TRUE) before sourcing: definitions and scorer only.
 # Output: data/processed/weekly_preds_dev.parquet, weekly_scores_dev.parquet
 # =============================================================================
 
@@ -48,7 +49,7 @@ srs <- function(s, w, teams) {
   r <- solve(A, crossprod(Z, d$margin))[-1]; setNames(r - mean(r), teams)
 }
 
-week_ratings <- function(s, w) {
+week_ratings <- function(s, w, bs = s) {        # bs: season whose LOSO xEPA weights to use
   S <- week_S(s, w); sc <- as.character(s)
   pl <- fe(S, P$epa); plain <- pl$off - pl$def
   wo <- fe(S, BASES$nfelo$v_off)$off; wd <- fe(S, BASES$nfelo$v_def)$def
@@ -57,8 +58,8 @@ week_ratings <- function(s, w) {
   of <- \(v) fe(S, v, bv$w)$off; df <- \(v) -fe(S, v, bv$w)$def
   M <- cbind(OFF = of(vo), DEF = df(vd), offR = of(vo * in_R), defR = df(vd * in_R),
              sack = df(vd * f_sack), incd = df(P$epa * depth * f_inc), wp = of(vo * wpb) + df(vd * wpb))
-  b <- BETA[[sc]]
-  list(teams = S$teams, plain = setNames(plain, S$teams), wepa_adj = setNames(wo - wd, S$teams),
+  b <- BETA[[as.character(bs)]]
+  list(teams = S$teams, plain = setNames(plain, S$teams), def_plain = setNames(pl$def, S$teams), wepa_adj = setNames(wo - wd, S$teams),
        xepa = setNames(as.vector(M[, names(b)] %*% b), S$teams), srs = srs(s, w, S$teams))
 }
 
@@ -67,6 +68,39 @@ nf <- read_csv(file.path(PROJ_ROOT, "data", "external", "nfelo", "nfelo_games.cs
   mutate(game_id = str_replace_all(game_id, c("_LAR(?=_|$)" = "_STL", "_LAC(?=_|$)" = "_SD"))) |> select(game_id, nfelo_live = nfelo_dif_base)
 spread <- H$P |> distinct(game_id, spread_line)
 
+# --- scorer: r within season × week bucket, averaged; paired bootstrap over games ------------------------
+make_scorer <- function(dat, all_label = "2-17") {
+  set.seed(42)
+  cells <- dat |> group_by(season, bucket) |> group_split()
+  BOOT <- map(cells, \(d) matrix(sample(nrow(d), 1000 * nrow(d), replace = TRUE), 1000))
+  cell_r <- function(m, keep) map2(cells, BOOT, \(d, B) {
+    if (!keep(d) || anyNA(d[[m]]) || sd(d[[m]]) == 0) return(NULL)        # constant (e.g. week 1 with no prior): no prediction
+    list(season = d$season[1], bucket = as.character(d$bucket[1]), r = cor(d[[m]], d$margin), boot = boot_cor_xy(d[[m]], d$margin, B))
+  }) |> compact()
+  summ <- function(m, keep = \(d) TRUE, label = m) {
+    cr <- cell_r(m, keep)
+    tb <- tibble(bucket = map_chr(cr, "bucket"), season = map_int(cr, "season"), r = map_dbl(cr, "r"))
+    bind_rows(tb |> group_by(bucket) |> summarise(r = mean(r), n_seasons = n(), .groups = "drop"),
+              tibble(bucket = all_label, r = mean(tb$r), n_seasons = n_distinct(tb$season))) |> mutate(method = label)
+  }
+  pair <- function(a, b, keep = \(d) TRUE) {
+    A <- cell_r(a, keep); B <- cell_r(b, keep)
+    key <- \(x) paste(map_int(x, "season"), map_chr(x, "bucket")); k <- intersect(key(A), key(B))
+    A <- A[match(k, key(A))]; B <- B[match(k, key(B))]; bk <- map_chr(A, "bucket")
+    map_dfr(c(unique(bk), all_label), function(u) {
+      j <- if (u == all_label) seq_along(A) else which(bk == u)
+      dbo <- rowMeans(sapply(A[j], `[[`, "boot")) - rowMeans(sapply(B[j], `[[`, "boot"))
+      tibble(a, b, bucket = u, d = mean(map_dbl(A[j], "r")) - mean(map_dbl(B[j], "r")), lo = quantile(dbo, .025), hi = quantile(dbo, .975), p = mean(dbo <= 0))
+    })
+  }
+  wide <- function(tab) tab |> select(method, bucket, r) |> mutate(r = round(r, 3)) |>
+    pivot_wider(names_from = bucket, values_from = r) |> select(method, any_of(c("1", "2-4", "5-8", "9-12", "13-17", "2-17", "1-17")))
+  list(summ = summ, pair = pair, wide = wide)
+}
+nf_seasons <- \(d) d$season[1] >= 2009
+BUCKET <- \(w) cut(w, c(1, 4, 8, 12, 17), labels = c("2-4", "5-8", "9-12", "13-17"))
+
+if (!isTRUE(getOption("weekly_lib"))) {
 preds <- map_dfr(H_SEASONS, function(s) {
   wks <- sort(unique(gsched$week[gsched$season == s])); wks <- wks[wks >= 2]
   out <- map_dfr(wks, function(w) {
@@ -78,48 +112,22 @@ preds <- map_dfr(H_SEASONS, function(s) {
   cli::cli_alert_info("{s}: {nrow(out)} games")
   out
 }) |> left_join(spread, by = "game_id") |> left_join(nf, by = "game_id") |>
-  mutate(bucket = cut(week, c(1, 4, 8, 12, 17), labels = c("2-4", "5-8", "9-12", "13-17")))
+  mutate(bucket = BUCKET(week))
 stopifnot(!anyNA(preds$spread_line), !anyNA(preds[c("plain", "wepa_adj", "xepa", "srs")]))
 
-# --- scoring -----------------------------------------------------------------------------------------
-set.seed(42)
-cells <- preds |> group_by(season, bucket) |> group_split()
-BOOT <- map(cells, \(d) matrix(sample(nrow(d), 1000 * nrow(d), replace = TRUE), 1000))
-METHODS <- c("plain", "srs", "wepa_adj", "xepa", "spread_line", "nfelo_live")
-cell_r <- function(m, keep) map2(cells, BOOT, \(d, B) {
-  if (!keep(d) || anyNA(d[[m]])) return(NULL)
-  list(season = d$season[1], bucket = as.character(d$bucket[1]), r = cor(d[[m]], d$margin), boot = boot_cor_xy(d[[m]], d$margin, B))
-}) |> compact()
-summ <- function(m, keep = \(d) TRUE, by_bucket = TRUE) {
-  cr <- cell_r(m, keep)
-  tb <- tibble(bucket = map_chr(cr, "bucket"), season = map_int(cr, "season"), r = map_dbl(cr, "r"))
-  if (by_bucket) tb |> group_by(bucket) |> summarise(r = mean(r), n_seasons = n(), .groups = "drop") |> mutate(method = m)
-  else tibble(bucket = "2-17", r = mean(tb$r), n_seasons = n_distinct(tb$season), method = m)
-}
-pair <- function(a, b, keep = \(d) TRUE) {
-  A <- cell_r(a, keep); B <- cell_r(b, keep)
-  key <- \(x) paste(map_int(x, "season"), map_chr(x, "bucket")); k <- intersect(key(A), key(B))
-  A <- A[match(k, key(A))]; B <- B[match(k, key(B))]; bk <- map_chr(A, "bucket")
-  map_dfr(c(unique(bk), "2-17"), function(u) {
-    j <- if (u == "2-17") seq_along(A) else which(bk == u)
-    dbo <- rowMeans(sapply(A[j], `[[`, "boot")) - rowMeans(sapply(B[j], `[[`, "boot"))
-    tibble(a, b, bucket = u, d = mean(map_dbl(A[j], "r")) - mean(map_dbl(B[j], "r")), lo = quantile(dbo, .025), hi = quantile(dbo, .975), p = mean(dbo <= 0))
-  })
-}
-nf_seasons <- \(d) d$season[1] >= 2009
-tab <- bind_rows(map_dfr(METHODS[1:5], \(m) bind_rows(summ(m), summ(m, by_bucket = FALSE))),
-                 bind_rows(summ("nfelo_live", nf_seasons), summ("nfelo_live", nf_seasons, by_bucket = FALSE)) |> mutate(method = "nfelo_live (2009-15)"),
-                 bind_rows(summ("xepa", nf_seasons), summ("xepa", nf_seasons, by_bucket = FALSE)) |> mutate(method = "xepa (2009-15)"),
-                 bind_rows(summ("spread_line", nf_seasons), summ("spread_line", nf_seasons, by_bucket = FALSE)) |> mutate(method = "spread_line (2009-15)"))
+sc <- make_scorer(preds); summ <- sc$summ; pair <- sc$pair
+METHODS <- c("plain", "srs", "wepa_adj", "xepa", "spread_line")
+tab <- bind_rows(map_dfr(METHODS, summ), summ("nfelo_live", nf_seasons, "nfelo_live (2009-15)"),
+                 summ("xepa", nf_seasons, "xepa (2009-15)"), summ("spread_line", nf_seasons, "spread_line (2009-15)"))
 pairs <- bind_rows(pair("xepa", "plain"), pair("xepa", "srs"), pair("xepa", "wepa_adj"), pair("xepa", "spread_line"),
                    pair("xepa", "nfelo_live", nf_seasons) |> mutate(b = "nfelo_live (2009-15)"),
                    pair("wepa_adj", "nfelo_live", nf_seasons) |> mutate(b = "nfelo_live (2009-15)", a = "wepa_adj"))
 
 cli::cli_h1("Week-by-week harness, DEV (games {nrow(preds)}; weeks 2-17)")
-print(tab |> select(method, bucket, r) |> mutate(r = round(r, 3)) |>
-        pivot_wider(names_from = bucket, values_from = r) |> select(method, `2-4`, `5-8`, `9-12`, `13-17`, `2-17`), width = 200)
+print(sc$wide(tab), width = 200)
 cli::cli_h2("Pairwise (Δr = a − b, paired bootstrap over games)")
 print(pairs |> mutate(across(where(is.double), \(x) round(x, 3))), n = Inf, width = 200)
 write_parquet(preds, file.path(PROJ_ROOT, "data", "processed", "weekly_preds_dev.parquet"))
 write_parquet(bind_rows(tab, pairs |> rename(method = a)), file.path(PROJ_ROOT, "data", "processed", "weekly_scores_dev.parquet"))
 cli::cli_alert_success("Wrote weekly_preds_dev.parquet, weekly_scores_dev.parquet")
+}

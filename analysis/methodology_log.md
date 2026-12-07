@@ -1066,3 +1066,74 @@ Pairwise:
 
 The early-season gap is the prior (last season, QB, offseason); late season is close without a QB model.
 Next: per-game QB model in the weekly setup, then the preseason prior with its fade, then week 1.
+
+---
+
+## Weekly harness: QB model, preseason prior, week 1 (2026-12-07, `R/36_weekly_qb.R`, `R/37_weekly_prior.R`)
+
+35 became a library (`options(weekly_lib = TRUE)`) with `make_scorer()` (cells where a prediction is constant are skipped)
+and `week_ratings(s, w, bs)`, where bs is the season whose LOSO xEPA weights are used.
+
+**36, per-game QB model (weeks 2–17, 2001–15).**
+- value = (Σ opp-adjusted dropback EPA in weeks < w + 400·prior) / (n + 400).
+- qbv = (starter value − team's dropback-weighted value) × league dropbacks per team-game.
+- qbc = starter ≠ the most-used QB so far.
+- Stage 2: per bucket, LOSO.
+- Results:
+  - xepa_qb − xepa: +0.008 [0.000, +0.016] overall; 13–17 +0.017 (p 0.011); 2–4 +0.001.
+  - qbc coefficient −1.1 to −2.4 points.
+  - xepa_qb − wepa_adj_qb: +0.001.
+  - xepa_qb − nfelo (2009–15): 13–17 −0.006, 2–4 −0.165.
+
+**37, preseason prior (2002–15; 2001 has no prior season in DEV).**
+- Prior = full-season rating in s−1, same base. For xEPA, the s−1 columns use the weights excluding season s.
+- qbp = (starter's preseason value − team's s−1 QB baseline) × league dropbacks per team-game.
+- Stage 2 per bucket (1, 2–4, 5–8, 9–12, 13–17), LOSO: margin ~ R_w + prior + qbp + qbv + qbc + home.
+
+| method | 1 | 2–4 | 5–8 | 9–12 | 13–17 | 1–17 |
+|---|---|---|---|---|---|---|
+| xepa_qb (no prior) | — | 0.278 | 0.325 | 0.387 | 0.454 | |
+| xepa_full | 0.297 | 0.359 | 0.386 | 0.395 | 0.459 | 0.379 |
+| wepa_adj_full | 0.340 | 0.343 | 0.373 | 0.383 | 0.456 | 0.379 |
+| plain_full | 0.264 | 0.345 | 0.387 | 0.376 | 0.448 | 0.364 |
+| srs_full | 0.265 | 0.352 | 0.386 | 0.381 | 0.451 | 0.367 |
+| spread | 0.354 | 0.403 | 0.399 | 0.412 | 0.460 | 0.405 |
+| nfelo_live (2009–15) | 0.361 | 0.439 | 0.430 | 0.405 | 0.461 | 0.419 |
+| xepa_full (2009–15) | 0.283 | 0.383 | 0.378 | 0.384 | 0.460 | 0.378 |
+
+- Prior gain (xepa_full − xepa_qb): 2–4 +0.081 [+0.028, +0.132], 5–8 +0.061, 9–12 +0.008, 13–17 +0.006.
+- Fade: the prior coefficient is 1.02 / 0.93 / 0.38 / 0.40 by bucket; the prior's share of rating signal is 0.58 / 0.57 / 0.24 / 0.23.
+- qbp adds nothing: +0.001 overall, −0.015 in week 1. Hypothesis: for teams with the same QB it measures QB regression
+  that the team prior already carries. Proposal: apply qbp only when the starter changes (to discuss).
+- xepa_full − nfelo (2009–15): 1 −0.077, 2–4 −0.056, 5–8 −0.052, 9–12 −0.021, 13–17 0.000; overall −0.041 [−0.067, −0.014].
+- xepa_full − spread: −0.026 overall; 13–17 −0.001.
+- Week 1: the wEPA prior (0.340) beats the xEPA prior (0.297), CI on the gap [−0.089, +0.012].
+- Leakage note: the s−1 luck constants (league rates) include season s; the xEPA weights do not.
+
+---
+
+## Direction and drive/consistency diagnostic (2026-12-07, `R/38_drives_consistency.R`)
+
+Direction (user): xEPA is in-season only. The team rating = an early-season model fading into xEPA. The preseason model
+(last year, aging, talent in/out, HC/coordinator changes) is a separate large project, after in-season xEPA is maximized.
+
+Diagnostic:
+- Opponent-adjusted (two-way FE) team-season stats on harness train games: epa_play, epa_drive, pts_drive (TD 7, FG 3,
+  safety −2, opp TD −7; end-of-half drives dropped), plays_dr, sr (epa > 0), dsr (nflfastR series_success; kneel and
+  end-of-half series dropped), and sd_epa (raw).
+- Drive and series values sit on the first row of each drive or series. Drive fields are joined from data/raw/pbp_*.parquet.
+
+Alone (net, view A; xEPA 0.421): epa_drive 0.406, pts_drive 0.404, epa_play 0.402, dsr 0.359, sr 0.344, plays_dr 0.154,
+sd_epa −0.042. View B: epa_drive 0.361 vs xEPA 0.363.
+
+Added to xEPA (game LOSO, z-scored within season):
+- All negative in view A: −0.0006 (sr_net) to −0.0081 (consistency set).
+- View B up to +0.010 (pts_drive_net + plays_dr_net).
+
+Same season, offense, z-scored within season:
+- pts_drive ~ epa_play: R² 0.914.
+- Adding sr: coefficient −0.029 (p 0.33). Adding plays_dr as well: −0.091 (p < 0.001).
+- cor(sr, epa_play) 0.89.
+
+Conclusion: consistency isn't predictive beyond EPA. EPA telescopes within drives, so sustained drives are already credited.
+Keep xEPA per play; no drive or consistency terms.
