@@ -826,3 +826,45 @@ Not Found. So the benchmark is our faithful replication (R/08_wepa.R): their per
 Σ off − Σ def averaged over the train games, no opponent adjustment. It scores r 0.409 on future margin (itself
 0.441, line 0.830). Adding our opponent adjustment gives 0.422: +0.013 [0.000, +0.025]. Unaltered wEPA vs SRS
 margin: +0.006 [−0.015, +0.028].
+
+---
+
+## xEPA v1: component-weighted plain EPA (2026-12-07, `R/29_xepa.R`)
+
+Built on plain EPA with our opponent adjustment, not on wEPA (user decision). The FE solve is linear in
+the play values, so plain = Σ_c off_c − Σ_c def_c exactly (checked to 1e-8), where off_c and def_c are the
+ratings from v = epa·1[c]. xEPA = Σ a_c·off_c − Σ b_c·def_c.
+
+- Component sets: coarse (pass, rush, turnover, ST, penalty, kneel; 12 weights); fine (pass and rush split by
+  early/late down; 16 weights).
+- Fit: margin = Σ β·x + h·home, with ridge λ·Σ(β − mean β)², so λ → ∞ gives plain EPA.
+- Two fit targets: direct (other seasons' holdout margin) and split (odd-week ratings predict even-week train
+  games and vice versa).
+- λ and variant are chosen jointly by inner LOSO over the 14 non-held-out seasons, scored on holdout margin.
+
+Results (view A, r with future margin):
+- Nested xEPA: 0.413, picking coarse_split in all 15 folds (λ 0.1–1).
+- Vs plain: +0.009 [−0.007, +0.024], p 0.11.
+- Vs unaltered wEPA: +0.004 [−0.018, +0.023].
+- Vs opp-adjusted wEPA: −0.009 [−0.027, +0.007].
+- View B: −0.001 vs plain.
+- With the QB model: 0.441, +0.006 vs plain + QB and −0.008 vs wEPA_adj + QB.
+- The direct target and the fine set do worse: 0.404–0.407.
+
+Coarse_split weights relative to their mean:
+
+| | pass | rush | turnovers | ST | penalties | kneel |
+|---|---|---|---|---|---|---|
+| offense | 1.42 | 1.39 | 0.74 | 1.05 | 1.71 | 0.35 |
+| defense | 0.87 | 1.62 | 0.54 | 0.78 | 0.95 | 0.59 |
+
+Team-level split-half reliability (r, odd vs even weeks):
+
+| | pass | rush | turnovers | ST | penalties | kneel |
+|---|---|---|---|---|---|---|
+| offense | 0.50 | 0.34 | 0.04 | 0.19 | 0.08 | 0.09 |
+| defense | 0.20 | 0.22 | 0.09 | 0.07 | 0.09 | 0.11 |
+
+The structure matches nfelo's: down-weight turnovers and defensive pass EPA, up-weight defensive rush.
+Next: split pass and rush along nfelo's feature lines (incompletion depth, sack fumbles, goal line,
+WP scaling), with weights fit the same way.
