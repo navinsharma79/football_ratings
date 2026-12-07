@@ -989,3 +989,29 @@ Ablations (modal variant, λ nested; Δ = without − with):
   lower third downs as the theory predicts.
 
 Open decision for the user: drop the third-down split, use one shared weight, or regress success rate instead.
+
+---
+
+## Third downs, option (c) (2026-12-07, `R/33_third_down.R`)
+
+Method:
+- Third-down conversion (first_down or TD on 3rd-down scrimmage plays) over expected, where
+  p_lg = glm(conv ~ ns(log ytg, 3) + zone) from the other seasons.
+- Regressed toward early-down success rate per side: θ̂ = c·SRe + B·(r − c·SRe), with B = σu²/(σu² + p̄(1 − p̄)/n).
+- Luck (conv − p_lg − θ̂) is converted to EPA by a lookup Δ(ytg bucket × zone) and removed from each 3rd-down play.
+- The fitted third-down split columns are dropped.
+
+Constants:
+- Offense: c 0.66 [0.64, 0.68], sd of skill beyond early downs 0.024, B at a full season (n ≈ 213) 0.37.
+- Defense: c 0.41, sd 0.012, B 0.13.
+- Δ ranges from 1.95 (3rd & 1, own 21–40) to 3.75 (3rd & 11+, red zone); conversion rate from 73% to 15%. Table in
+  third_down_lookup_dev.parquet and the summary doc.
+
+Results (INT model, no caps, λ nested; view A, future margin):
+- (c) 0.421 vs the v3 split 0.422: −0.0005 [−0.014, +0.014].
+- (c) vs no third-down handling (0.425): −0.004 [−0.018, +0.012].
+- (c) vs plain: +0.017 [−0.004, +0.038], p 0.052. Halves +0.030 / +0.002.
+- (c) vs opp-adj wEPA: −0.001. With QB: 0.446 vs 0.449.
+- Strong era split: 2001–08 +0.009 to +0.012 vs the other third-down options, 2009–15 −0.014 to −0.019.
+
+Open: understand the era split (4th-down aggressiveness? offenses built to convert?) before settling third downs.

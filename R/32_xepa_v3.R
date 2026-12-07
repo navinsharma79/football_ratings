@@ -36,6 +36,7 @@
 # {none, 20, 30} × λ, by inner LOSO on holdout margin; split-half fit rows.
 # Ablations: drop one piece at a time (int mode and caps fixed at the modal
 # pick, λ nested).
+# options(xepa_v3_lib = TRUE) before sourcing: helpers only.
 # Output: data/processed/xepa_v3_dev.parquet, xepa_v3_ablation_dev.parquet,
 #         xepa_v3_weights_dev.parquet
 # =============================================================================
@@ -225,6 +226,7 @@ ratings_from <- function(fits, Tlist, which) map(SS |> set_names(), \(s) { f <- 
   setNames(as.vector(M[, names(f$b), drop = FALSE] %*% f$b), rownames(M)) })
 as_AB <- function(fits, Tlist) list(A = ratings_from(fits, Tlist, "full"), B = ratings_from(fits, Tlist, "viewB"))
 
+if (!isTRUE(getOption("xepa_v3_lib"))) {
 # --- main: nested over int mode × caps × λ ---------------------------------------------------------------
 GRID <- expand_grid(int_mode = c("model", "disc"), runcap = c(NA, 20, 30), passcap = c(NA, 20, 30)) |>
   mutate(v = sprintf("%s_r%s_p%s", int_mode, coalesce(as.character(runcap), "0"), coalesce(as.character(passcap), "0")))
@@ -289,3 +291,4 @@ write_parquet(res, file.path(PROJ_ROOT, "data", "processed", "xepa_v3_dev.parque
 write_parquet(abl, file.path(PROJ_ROOT, "data", "processed", "xepa_v3_ablation_dev.parquet"))
 write_parquet(W, file.path(PROJ_ROOT, "data", "processed", "xepa_v3_weights_dev.parquet"))
 cli::cli_alert_success("Wrote xepa_v3_dev.parquet, xepa_v3_ablation_dev.parquet, xepa_v3_weights_dev.parquet")
+}
