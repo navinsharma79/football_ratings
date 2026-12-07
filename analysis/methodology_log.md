@@ -761,3 +761,68 @@ that DVOA's designers apparently treated as noise.
   CPOE normalizes for target difficulty rather than field position — a different question.
 - **Interaction effects:** Some adjustments may interact (e.g., garbage time weighting + play  
   capping). Test individually first, then test combined winner.
+
+---
+
+## Baseline table for xEPA (2026-12-07, `R/28_baseline_table.R`)
+
+**Naming:** from here on, "xEPA" means the new *predictive* per-play metric the user asked for. The
+situation-lookup xEPA above is a different, older thing.
+
+**Target:** future margin, i.e. margin in each team's last-4 holdout games, scored with ratings fit on
+the earlier games (DEV view A, 960 games, game-level r, averaged within season). The user clarified on
+2026-12-07 that the target is future margin, never the margin within the same game. Future EPA
+(scrimmage) is kept as a diagnostic only.
+
+**Key finding: EPA over all plays is the score.** The play cache (and so the "plain" base) holds every
+play: pass, run, kickoff, punt, FG, PAT, no_play, kneel. Summed over a game, EPA telescopes to points:
+per game, r(Σ net EPA, margin) = 0.999 and r(net EPA/play, margin) = 0.991. So the plain base is
+opponent-adjusted margin per play. The plain and SRS ratings correlate at 0.997 and score the same
+(0.404). xEPA's job is to reweight plays toward what repeats; the bar is SRS margin, 0.404.
+
+| rating (view A) | seasons | r future margin | r future scrimmage EPA |
+|---|---|---|---|
+| plain EPA, all plays | 15 | 0.404 | 0.385 |
+| plain EPA, scrimmage only | 15 | 0.402 | 0.403 |
+| nfelo-weighted EPA | 15 | 0.422 | 0.412 |
+| margin, raw / opp-adjusted (SRS) | 15 | 0.389 / 0.404 | 0.372 / 0.383 |
+| ours: nfelo EPA + QB model (k400, hist, oppadj, lg dbpg) | 15 | 0.449 | 0.445 |
+| closing spread | 15 | 0.457 | 0.456 |
+| nfelo published, live (nfelo_dif_base) | 7 (2009–15) | 0.455 | 0.452 |
+| nfelo published, live Elo only | 7 | 0.415 | 0.414 |
+| nfelo published, frozen at the train cutoff | 7 | 0.394 | 0.392 |
+| DVOA week 13 | 7 (2003–06, 08, 10, 12) | 0.395 | 0.379 |
+
+Pairwise, on shared seasons, Δr [95% CI]:
+- nfelo EPA vs SRS margin: +0.018 [−0.004, +0.039]. These weights are the only thing so far that beats margin.
+- Ours (frozen nfelo EPA) vs nfelo frozen Elo: +0.069 [+0.028, +0.112].
+- nfelo's live gain splits into two parts: Elo updates through the holdout window +0.021 [+0.002, +0.040], and
+  per-game modifiers (mainly the QB adjustment) +0.040 [+0.014, +0.062].
+- Ours_best vs nfelo live: +0.019 [−0.021, +0.061], p = 0.14. Vs DVOA: +0.040 [−0.010, +0.089].
+
+nfelo data: `output_data/nfelo_games.csv` from github.com/greerreNFL/nfelo, kept in
+`data/external/nfelo/` (gitignored). It uses LAR/LAC game_ids, mapped to STL/SD; `nfelo_dif_*_open/close`
+blend in the market and are not used. Unverified: whether nfelo's Elo update itself uses market lines.
+
+**Matrix (`baseline_matrix_dev.parquet`): r with "itself" / future margin / holdout closing line.** "Itself" is
+the same metric in each holdout game, home − away. For DVOA it is team level: r(wk13, inferred last-4 DVOA).
+
+| rating | itself | future margin | holdout line |
+|---|---|---|---|
+| plain EPA, all plays | 0.401 | 0.404 | 0.831 |
+| plain EPA, scrimmage | 0.403 | 0.402 | 0.837 |
+| nfelo-weighted EPA | 0.450 | 0.422 | 0.828 |
+| margin raw / SRS | 0.389 / 0.404 | 0.389 / 0.404 | 0.830 / 0.833 |
+| ours_best | — | 0.449 | 0.862 |
+| nfelo live / live Elo / frozen (7 seasons) | — | 0.455 / 0.415 / 0.394 | 0.915 / 0.873 / 0.831 |
+| DVOA wk13 (7 seasons) | 0.488 (team level) | 0.395 | 0.804 |
+
+Every pre-holdout rating agrees with the line at about 0.83. The QB model lifts ours to 0.862. nfelo live
+is at 0.915, which fits the open question of whether it uses market lines.
+
+**wEPA as nfelo defines it (added 2026-12-07 at the user's request).** nfelo's repo publishes only Elo
+outputs (nfelo_games.csv, elo_snapshot.csv), with no wEPA values, and github.com/greerreNFL/wepa_v2 now returns
+Not Found. So the benchmark is our faithful replication (R/08_wepa.R): their per-play weights, per-game net
+Σ off − Σ def averaged over the train games, no opponent adjustment. It scores r 0.409 on future margin (itself
+0.441, line 0.830). Adding our opponent adjustment gives 0.422: +0.013 [0.000, +0.025]. Unaltered wEPA vs SRS
+margin: +0.006 [−0.015, +0.028].

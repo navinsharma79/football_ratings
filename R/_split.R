@@ -6,7 +6,10 @@
 # Season split (60 / 20 / 20, chronological, whole seasons):
 #   DEV_SEASONS  = 2001-2015  — all experimentation
 #   VAL_SEASONS  = 2016-2020  — periodic check of baseline + best only
-#   TEST_SEASONS = 2021-2025  — LOCKED; never loaded during development
+#   TEST_SEASONS = 2021-2026  — LOCKED; never loaded during development.
+#                  2026 added 2026-12-07 (user decision): never ingested or
+#                  looked at during development, scored once with 2021-2025.
+#                  2027 on = live forward tests.
 #
 # Within-season split (per team, game-based):
 #   Holdout: each team's last HOLDOUT_GAMES regular-season games
@@ -15,7 +18,7 @@
 
 DEV_SEASONS   <- 2001:2015
 VAL_SEASONS   <- 2016:2020
-TEST_SEASONS  <- 2021:2025
+TEST_SEASONS  <- 2021:2026
 HOLDOUT_GAMES <- 4L
 
 #' Label each team's games as train or holdout.
