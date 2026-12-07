@@ -908,3 +908,84 @@ Components on top (nested over luck {none, all, all_p6} × set {coarse, v2} × �
 
 Next: ablate opp-adjusted wEPA feature by feature to find what carries its +0.018 over plain EPA, then
 test data-driven versions of those pieces on the all_p6 base.
+
+---
+
+## wEPA ablation (2026-12-07, `R/31_wepa_ablation.R`)
+
+nfelo's 15 wEPA factors plus the ±10 cap, all through our opponent-adjustment solve, scored on future
+margin (view A).
+
+| bundle | r | Δ vs plain [95% CI] | p(Δ ≤ 0) | halves | view B Δ |
+|---|---|---|---|---|---|
+| full wEPA | 0.422 | +0.018 [−0.004, +0.039] | 0.042 | +0.016 / +0.021 | +0.029 |
+| defense factors + cap | 0.425 | +0.021 [+0.006, +0.037] | 0.006 | +0.015 / +0.027 | +0.011 |
+| offense factors + cap | 0.403 | −0.001 [−0.013, +0.011] | 0.58 | +0.001 / −0.004 | +0.017 |
+
+Add one factor to plain EPA (Δ vs plain):
+- d_int +0.008 (p 0.029)
+- d_adj +0.006 (p 0.053)
+- d_inc_depth +0.004 [+0.001, +0.006] (p 0.005)
+- d_third_pos +0.003
+- wp_scale +0.003
+- d_fg +0.002, d_sack_fum +0.002
+- n2d_rush −0.004 (p 0.94)
+- the rest within ±0.002
+
+Drop one factor from full wEPA (Δ vs full):
+- d_int −0.006, wp_scale −0.006, d_inc_depth −0.004 (p 0.995)
+- n2d_rush +0.005 (p 0.036): removing it helps
+- the rest within ±0.002
+
+All of wEPA's edge is on defense. Turnover and kick luck on defense, plus trusting defensive EPA less overall,
+are the main pieces; deep incompletions not crediting the defense is small but very consistent. The
+offensive 2nd-down-rush factor hurts. Caveat: nfelo's weights were tuned on 1999–2019, so their sizes are
+partly in-sample for DEV.
+
+Proposed xEPA v3: all_p6 luck base + linear feature terms in nfelo's shapes (defense: INT, overall scale,
+incompletion depth, 3rd-down gains allowed, FG, sack fumble; offense: wp bell), fit by the v1 machinery with
+ridge toward zero and nested λ.
+
+---
+
+## xEPA v3: theory-first spec (2026-12-07, `R/32_xepa_v3.R`)
+
+The spec was agreed piece by piece with the user (summary doc, "xEPA v3 spec").
+
+Fixed pieces, with constants from the other seasons:
+- fumble recovery
+- INT standard return: catch spot + mean return; NA air_yards → mean
+- defensive FG expectation
+- defensive sack depth
+- kneels and spikes dropped (weight 0)
+
+Defensive INT model:
+- p̂ = lg·(q̂/lg)·(d̂/lg), with the QB and defense rates shrunk toward the league rate by method-of-moments k (median
+  k_d 960 and k_q 1,126 attempts; lg 0.0295).
+- On every pass attempt the defense gets p̂·Δ_down instead of its actual INT outcome.
+
+Fitted columns, team level through the FE solve:
+- unpenalized: OFF and DEF scales
+- ridge toward 0 on standardized columns: 3rd/4th-down (L) and red-zone (R) components per side, defensive sack,
+  defensive incompletion × nfelo depth curve, WP bell shared by both sides
+- nested over INT mode {model, disc} × run cap {–, 20, 30} × pass cap {–, 20, 30} × λ; split-half fit rows
+
+Results, view A, future margin:
+- Picks: model_r0_p0 in 14/15 folds (2010: pass cap 20), λ 0.3–1.
+- v3 nested 0.419: vs plain +0.015 [+0.001, +0.030] p 0.021; vs unaltered wEPA +0.010 (p 0.15); vs opp-adj wEPA −0.003 (p 0.66).
+- View B: +0.007 vs plain, −0.020 vs both wEPA versions.
+- Fixed pieces only, equal weights: 0.414.
+- The modal variant refit (λ nested) scores 0.4218; optimistic, since the variant was picked from these folds.
+- v3 + QB: 0.445 vs plain + QB 0.435 (+0.010, p 0.056) and vs wEPA_adj + QB 0.449 (−0.003).
+
+Mean fitted weights (points per unit of column):
+- OFF 44.2, DEF 33.6 (defense/offense 0.76)
+- incd −11.1, offL −4.3, defL −2.6, offR −3.8, defR +1.6, sack −4.3, wp −0.8
+
+Ablations (modal variant, λ nested; Δ = without − with):
+- sr −0.0037 (p 0.96), INT model vs actual −0.0037, fgdef −0.0020, fum −0.0016, incd −0.0011, def scale −0.0010
+- sackdepth, rz, wp, kneels, sack discount: −0.0002 to −0.0006 each
+- **third-down split +0.0034 [+0.0008, +0.0058], p(Δ ≤ 0) 0.005: it hurts out of sample** even though its fitted weights
+  lower third downs as the theory predicts.
+
+Open decision for the user: drop the third-down split, use one shared weight, or regress success rate instead.
