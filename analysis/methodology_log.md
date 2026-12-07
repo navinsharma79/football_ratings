@@ -1036,3 +1036,33 @@ Fourth-down go rate 12.8% / 12.3%; 3rd-down conversion 39.4% / 39.7%; the conver
 4th-down shift is post-2018 (VAL/TEST), so **the third-down lookup must be rebuilt from recent seasons before scoring TEST.**
 
 Same-era constants: −0.0005 vs all-DEV constants, so constant drift isn't the cause.
+
+---
+
+## Week-by-week harness (2026-12-07, `R/35_weekly_harness.R`)
+
+Setup:
+- Each DEV game in weeks 2–17 (3,593 games) is predicted from that season's games before its week.
+- FE solve with a ridge of 60 plays per team (about one game); SRS ridge ≈ 0.9 games.
+- xEPA weights come from the 33_third_down.R LOSO fits excluding the season.
+- No preseason prior and no QB model. Week 1 is not predicted.
+- r is computed within season × bucket and averaged; paired bootstrap over games.
+
+| method | 2–4 | 5–8 | 9–12 | 13–17 | 2–17 |
+|---|---|---|---|---|---|
+| plain | 0.276 | 0.301 | 0.365 | 0.423 | 0.341 |
+| srs | 0.282 | 0.300 | 0.368 | 0.425 | 0.344 |
+| wepa_adj | 0.282 | 0.295 | 0.383 | 0.433 | 0.348 |
+| xepa | 0.279 | 0.290 | 0.388 | 0.437 | 0.349 |
+| spread | 0.407 | 0.370 | 0.414 | 0.461 | 0.413 |
+| nfelo_live (2009–15) | 0.439 | 0.430 | 0.405 | 0.461 | 0.434 |
+| xepa (2009–15) | 0.274 | 0.310 | 0.369 | 0.447 | 0.350 |
+
+Pairwise:
+- xepa − plain: 9–12 +0.023 (p 0.039), 13–17 +0.014 (p 0.059), overall +0.007.
+- xepa − wepa_adj: 0.000 overall.
+- xepa − nfelo_live: 2–4 −0.166, 5–8 −0.119, 9–12 −0.036, 13–17 −0.013 [−0.046, +0.021].
+- xepa − spread: −0.128, −0.080, −0.026, −0.024.
+
+The early-season gap is the prior (last season, QB, offseason); late season is close without a QB model.
+Next: per-game QB model in the weekly setup, then the preseason prior with its fade, then week 1.
