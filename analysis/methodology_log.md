@@ -868,3 +868,43 @@ Team-level split-half reliability (r, odd vs even weeks):
 The structure matches nfelo's: down-weight turnovers and defensive pass EPA, up-weight defensive rush.
 Next: split pass and rush along nfelo's feature lines (incompletion depth, sack fumbles, goal line,
 WP scaling), with weights fit the same way.
+
+---
+
+## xEPA v2: luck adjustments + components (2026-12-07, `R/30_xepa_v2.R`)
+
+Luck transforms, with constants for a season's plays taken from the other 14 DEV seasons:
+- `fum`: v = epa − (lost − p_lost)·(mean lost − mean kept EPA), by type (sack, carry, scramble, reception,
+  other, ST).
+- `sackdef`: defense only; non-fumble sack → mean sack EPA.
+- `int_ret`: −EP(1st & 10 for the defense at the catch spot) − ep_before, using a loess of nflfastR ep
+  (end zone → 20; 2,645 of 7,563 INTs have no air_yards and keep their actual EPA).
+- `int_p6`: the same for pick-sixes only (811 of them).
+- `fgdef` / `fgboth`: v = epa − (made − p_make)·Δ(distance bin), with p_make from a glm on ns(dist, 4) + dome.
+
+Mean INT EPA is −3.54 actual and −2.96 without the return.
+
+Equal weights, vs plain EPA, future margin, view A:
+
+| config | Δr [95% CI] | p(Δ ≤ 0) | halves | view B Δ |
+|---|---|---|---|---|
+| fum | +0.001 [−0.005, +0.007] | 0.38 | +0.000 / +0.002 | +0.006 |
+| sackdef | +0.000 | 0.37 | | −0.001 |
+| int_ret | +0.003 [−0.002, +0.008] | 0.11 | | −0.003 |
+| int_p6 | +0.004 [+0.000, +0.008] | 0.022 | +0.004 / +0.004 | +0.000 |
+| fgdef | +0.002 [−0.002, +0.006] | 0.14 | | +0.000 |
+| fgboth | +0.003 [−0.003, +0.008] | 0.21 | | −0.004 |
+| all | +0.007 [−0.002, +0.017] | 0.068 | +0.006 / +0.008 | +0.002 |
+| **all_p6** | **+0.008 [−0.001, +0.016]** | **0.035** | +0.006 / +0.010 | +0.006 |
+
+all_p6 = fum + sackdef + int_p6 + fgdef: r 0.412, consistent in both halves and on view B, with zero
+fitted weights. This is the xEPA base.
+
+Components on top (nested over luck {none, all, all_p6} × set {coarse, v2} × λ; split-half target):
+- The nested pick was all_p6_coarse in 14 of 15 folds; the result is r 0.411, −0.001 vs all_p6 at equal
+  weights. Luck adjustment and component weights both address turnover luck, so they don't stack.
+- The v2 component set (garbage, goal line, sack, incompletion, completion) overfits: 0.407–0.411.
+- Vs opp-adjusted wEPA, still about −0.01 (p ≈ 0.9). With the QB model: 0.438 vs 0.449 for wEPA_adj + QB.
+
+Next: ablate opp-adjusted wEPA feature by feature to find what carries its +0.018 over plain EPA, then
+test data-driven versions of those pieces on the all_p6 base.
