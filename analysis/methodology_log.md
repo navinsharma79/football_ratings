@@ -1249,3 +1249,34 @@ Awaiting user decision.
 Decision (user, 2026-12-08): option 1. xEPA = v3 + third-down (c) + inside-10 goal-to-go 1st & 10 scale (A2, centered, both
 10s), with no fitted offR/defR. DEV r 0.421. Fitted columns: OFF, DEF, sack, incd, wp. The weekly harness (35–37) still uses
 the previous xEPA (with offR/defR) until it is rebuilt.
+
+---
+
+## Canonical xEPA and weekly rerun (2026-12-08, `R/xepa.R`)
+
+`R/xepa.R` holds the current definition:
+- Values: v3 luck + INT model, third-down (c), inside-10 A2 centered.
+- Columns: OFF, DEF, sack, incd, wp.
+- Nested LOSO ridge.
+
+API:
+- `xepa_cols(S, s, fe_fun)`: team columns.
+- `XEPA_FITS`: per-season weights.
+- `XEPA_R`: ratings for the harness views.
+- `xepa_rating(M, s)`: applies a season's weights to a column matrix.
+
+Checks and wiring:
+- Reproduces A2c_both_noR: view A 0.4210, view B 0.3638. Median weights: OFF 46.05, DEF 36.19, sack −3.95, incd −30.18, wp −5.55.
+- 33_third_down.R gains `options(third_down_lib = TRUE)`.
+- 35 now uses `xepa_cols()` with the weekly ridge solver and `XEPA_FITS`. 36 and 37 inherit it.
+
+Rerun on the same games, new − old (scratch comparison):
+- xepa: 2–4 −0.0005, 13–17 +0.0001, 2–17 +0.0005.
+- xepa_qb: 2–17 +0.0001.
+- xepa_full: wk1 −0.0021, 2–4 +0.0010, 13–17 −0.0001, 1–17 −0.0008.
+- All CIs are within ±0.013 and include 0.
+
+New headline (37):
+- xepa_full 1–17 0.378.
+- vs nfelo (2009–15): 13–17 +0.002, 2–4 −0.057, overall −0.041.
+- vs spread: −0.027.

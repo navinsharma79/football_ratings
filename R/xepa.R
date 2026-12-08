@@ -1,0 +1,95 @@
+# =============================================================================
+# xepa.R
+# Canonical xEPA: the current definition (user decisions through 2026-12-08),
+# in one place, for full seasons or any subset of plays (weekly harness, live).
+#
+# Play values (offense vo, defense vd; EPA units):
+#   1. plain EPA with the luck adjustments of xEPA v3 (32_xepa_v3.R): fumble
+#      recovery, INT returns at the league mean, sack depth, FG make
+#      probability; INT model on defense (QB-based expected INT rate)
+#   2. third downs, option (c) (33_third_down.R): conversion over expected
+#      regressed toward early-down success, the luck priced by the
+#      convert-vs-fail lookup
+#   3. inside both 10s, goal-to-go on the 1st & 10 scale (41_inside_ten.R,
+#      A2 centered): a goal-to-go play is valued as the same down & 10 at the
+#      50, gains scaled by 10 / yards to go (losses unscaled); other inside-10
+#      plays keep down and distance at the 50; each zone keeps its league
+#      mean (other seasons). Turnovers unchanged.
+# Team columns (two-way FE opponent adjustment): OFF, DEF, sack (defense on
+# sacks), incd (incompletion depth), wp (win-probability leverage).
+# xEPA = Σ βj·column; β by ridge, nested LOSO over DEV seasons (32_xepa_v3.R).
+# Constants for season s always come from the other DEV seasons.
+#
+# Use:   source("R/xepa.R")          (DEV only)
+#   xepa_cols(S, s, fe_fun)   team columns for play subset S of season s;
+#                             fe_fun(v, w) -> list(off, def) (default fe2)
+#   XEPA_FITS[[s]]$b          weights for season s (fit without s)
+#   XEPA_R$A / XEPA_R$B       harness ratings (views A and B)
+#   xepa_rating(M, s)         Σ β·column for a column matrix
+# Before TEST: rebuild the third-down lookup and the inside-10 means from
+# recent seasons (4th-down era).
+# =============================================================================
+
+options(qb_game_lib = TRUE, xepa_v3_lib = TRUE, third_down_lib = TRUE)
+source(file.path(Sys.getenv("FOOTBALL_RATINGS_ROOT", "/home/sb/football_ratings"), "R", "33_third_down.R"))
+stopifnot(H_SPLIT == "DEV")
+
+# --- inside the 10s: goal-to-go on the 1st & 10 scale ----------------------------------------------------
+has_pos <- !is.na(P$posteam) & !is.na(P$defteam)
+yl100 <- P$yardline_100
+opp10 <- is_scrim & has_pos & coalesce(yl100, 50) <= 10
+own10 <- is_scrim & has_pos & coalesce(yl100, 50) >= 90
+turn <- f_int | f_lost
+fd <- z(P$first_down) | (z(P$touchdown) & !turn)
+local({
+  idx <- which((opp10 | own10) & !turn & !is.na(P$down) & !is.na(P$ydstogo))
+  st <- P[idx, c("season", "home_team", "posteam", "roof", "half_seconds_remaining", "posteam_timeouts_remaining", "defteam_timeouts_remaining")]
+  ep_state <- function(yl, down, ytg, flip = FALSE) {
+    d <- st |> mutate(yardline_100 = pmin(pmax(yl, 1), 99), down = down, ydstogo = pmax(pmin(ytg, yardline_100), 1))
+    if (flip) d <- d |> mutate(posteam = if_else(posteam == home_team, "__away", home_team),
+                               posteam_timeouts_remaining = st$defteam_timeouts_remaining, defteam_timeouts_remaining = st$posteam_timeouts_remaining)
+    nflfastR::calculate_expected_points(d)$ep
+  }
+  g <- yg[idx]; dn_i <- P$down[idx]; ytg_i <- P$ydstogo[idx]; n <- length(idx)
+  g2g <- ytg_i >= yl100[idx]
+  yeq <- ifelse(g2g & g > 0, g * 10 / ytg_i, g); ytg_eq <- ifelse(g2g, 10, ytg_i)
+  before <- ep_state(rep(50, n), dn_i, ytg_eq)
+  after <- case_when(fd[idx] ~ ep_state(50 - yeq, rep(1, n), rep(10, n)),
+                     dn_i < 4 ~ ep_state(50 - yeq, pmin(dn_i + 1, 4), ytg_eq - yeq),
+                     TRUE ~ -ep_state(50 + yeq, rep(1, n), rep(10, n), flip = TRUE))
+  e <- rep(NA_real_, nrow(P)); e[idx] <- after - before
+  epa_ten <<- e
+})
+ten_zone <- if_else(opp10, "opp", "own")
+ten_ok <- (opp10 | own10) & !is.na(epa_ten)
+TEN_SHIFT <- map(SS |> set_names(), function(s) {            # value shift on the rows of season s (constants from the others)
+  k <- which(seas != as.integer(s) & ten_ok); i <- which(seas == as.integer(s) & ten_ok)
+  sh <- tapply(P$epa[k] - epa_ten[k], ten_zone[k], mean)
+  d <- numeric(nrow(P)); d[i] <- epa_ten[i] + sh[ten_zone[i]] - P$epa[i]; d
+})
+
+# --- play values and team columns ------------------------------------------------------------------------
+bv <- base_vals(FULLCFG); idelta <- int_delta(bv$vo)
+XCOLS <- c("OFF", "DEF", "sack", "incd", "wp")
+xepa_values <- function(rows, s) {
+  s <- as.character(s)
+  vo <- bv$vo; vd <- int_model_vd(bv$vd, vo, rows, s, idelta)
+  a <- third_adj(rows, s); vo <- vo + a$off; vd <- vd + a$def
+  d <- TEN_SHIFT[[s]]; list(vo = vo + d, vd = vd + d)
+}
+xepa_cols <- function(S, s, fe_fun = NULL) {
+  if (is.null(fe_fun)) { Q <- prep_S(S, bv$w); fe_fun <- function(v, w) fe2(Q, v) }
+  x <- xepa_values(S$rows, s); vo <- x$vo; vd <- x$vd
+  of <- \(v) fe_fun(v, bv$w)$off; df <- \(v) -fe_fun(v, bv$w)$def
+  m <- cbind(OFF = of(vo), DEF = df(vd), sack = df(vd * f_sack), incd = df(P$epa * depth * f_inc), wp = of(vo * wpb) + df(vd * wpb))
+  rownames(m) <- S$teams
+  m
+}
+xepa_rating <- function(M, s) { b <- XEPA_FITS[[as.character(s)]]$b; setNames(as.vector(M[, names(b), drop = FALSE] %*% b), rownames(M)) }
+
+# --- fit (nested LOSO over DEV seasons) ---------------------------------------------------------------------
+XEPA_T <- add_tot(map(SS |> set_names(), \(s) map(subsets(s), \(S) xepa_cols(S, s))))
+XEPA_FITS <- nested(list(x = XEPA_T), \(v) XCOLS)
+XEPA_R <- as_AB(XEPA_FITS, list(x = XEPA_T))
+cli::cli_alert_info("xEPA (canonical) DEV r, view A: {round(mean(score(H, XEPA_R$A, 'A')$r), 4)}; view B: {round(mean(score(H, XEPA_R$B, 'B')$r), 4)}")
+cli::cli_alert_info("Weights (median over folds): {paste(XCOLS, round(map_dbl(XCOLS, \\(cn) median(map_dbl(XEPA_FITS, \\(f) f$b[cn]))), 2), sep = '=', collapse = ' ')}")

@@ -22,6 +22,8 @@
 # fumbles and INTs. The fitted 3rd-down split columns are dropped.
 # Compared (INT model, no caps, λ nested): v3 with the split, v3 without it
 # (option a), v3 with this adjustment (option c).
+# options(third_down_lib = TRUE) before sourcing: constants, third_adj() and
+# comparison helpers only (used by R/xepa.R).
 # Output: data/processed/third_down_lookup_dev.parquet, third_down_dev.parquet
 # =============================================================================
 
@@ -106,11 +108,13 @@ team_cols_td <- function(S, bv, s, idelta, third, keepL) {
 FITCOLS <- c("OFF", "DEF", "offL", "defL", "offR", "defR", "sack", "incd", "wp")
 bv <- base_vals(FULLCFG); idelta <- int_delta(bv$vo)
 build_td <- function(third, keepL) add_tot(map(SS |> set_names(), \(s) map(subsets(s), \(S) team_cols_td(S, bv, s, idelta, third, keepL))))
+if (!isTRUE(getOption("third_down_lib"))) {
 T3 <- list(split = build_td(FALSE, TRUE), nosplit = build_td(FALSE, FALSE), c = build_td(TRUE, FALSE))
 COLS <- list(split = FITCOLS, nosplit = setdiff(FITCOLS, c("offL", "defL")), c = setdiff(FITCOLS, c("offL", "defL")))
 fitd <- map(names(T3) |> set_names(), \(n) { f <- nested(list(x = T3[[n]]), \(v) COLS[[n]]); list(fits = f, r = as_AB(f, list(x = T3[[n]]))) })
 fixed_c <- map(c(A = "A", B = "B"), \(vw) { R <- nested(list(x = T3$c), \(v) "TOT"); as_AB(R, list(x = T3$c))[[vw]] })
 
+}
 rb <- map(BASES, \(b) map(c(A = "A", B = "B"), \(v) ratings_named(rate(H, b, v))))
 wepa_raw <- function(v) map(H[[v]], \(S) { i <- S$rows
   o <- tapply(BASES$nfelo$v_off[i], factor(P$posteam[i], S$teams), sum); d <- tapply(BASES$nfelo$v_def[i], factor(P$defteam[i], S$teams), sum)
@@ -118,6 +122,7 @@ wepa_raw <- function(v) map(H[[v]], \(S) { i <- S$rows
 cmp <- function(x, ref, a, b) compare(H, x$A, x$B, ref$A, ref$B) |> mutate(xepa = a, vs = b, .before = 1)
 qf <- map(c(A = "A", B = "B"), \(v) qb_game_feats2(v, 400, TRUE, TRUE, TRUE))
 with_qb <- function(r) map(c(A = "A", B = "B"), \(v) loso_games(game_rows(r[[v]], v, gfeat = qf[[v]], gcols = c("qbv", "qbc")), c("qbv", "qbc")) |> map(game_pred))
+if (!isTRUE(getOption("third_down_lib"))) {
 res <- bind_rows(
   cmp(fitd$c$r, fitd$split$r, "c: 3rd-down regression", "3rd-down split (v3)"),
   cmp(fitd$c$r, fitd$nosplit$r, "c: 3rd-down regression", "no 3rd-down handling (a)"),
@@ -133,3 +138,4 @@ print(res |> select(xepa, vs, rA, dA, dA_lo, dA_hi, pA, dA_h1, dA_h2, rB, dB) |>
 write_parquet(lk, file.path(PROJ_ROOT, "data", "processed", "third_down_lookup_dev.parquet"))
 write_parquet(res, file.path(PROJ_ROOT, "data", "processed", "third_down_dev.parquet"))
 cli::cli_alert_success("Wrote third_down_lookup_dev.parquet, third_down_dev.parquet")
+}

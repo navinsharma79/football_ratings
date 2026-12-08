@@ -10,9 +10,8 @@
 # about one game of plays):
 #   plain     plain EPA
 #   wepa_adj  nfelo wEPA values + our opponent adjustment
-#   xepa      xEPA v3 + third-down option (c) (current xEPA): fixed luck
-#             pieces, INT model, 3rd-down regression, fitted columns with
-#             weights from the LOSO fit that excluded season s (33_third_down.R)
+#   xepa      current xEPA (R/xepa.R): columns from xepa_cols() on the plays
+#             before week w, weights from the LOSO fit that excluded season s
 #   srs       opponent-adjusted margin (same ridge, in games)
 # Benchmarks on the same games: closing spread (spread_line); nfelo's live
 # pregame rating nfelo_dif_base (2009–2015).
@@ -24,12 +23,12 @@
 # Output: data/processed/weekly_preds_dev.parquet, weekly_scores_dev.parquet
 # =============================================================================
 
-source(file.path(Sys.getenv("FOOTBALL_RATINGS_ROOT", "/home/sb/football_ratings"), "R", "33_third_down.R"))
+source(file.path(Sys.getenv("FOOTBALL_RATINGS_ROOT", "/home/sb/football_ratings"), "R", "xepa.R"))
 stopifnot(H_SPLIT == "DEV")
 RIDGE <- 60
 
-# xEPA weights per season (LOSO fits from 33: option (c), no 3rd-down split)
-BETA <- map(fitd$c$fits, "b")
+# xEPA weights per season (canonical LOSO fits, R/xepa.R)
+BETA <- map(XEPA_FITS, "b")
 gsched <- sched |> transmute(season, week, game_id, home_team, away_team, margin = result, home = as.numeric(location != "Neutral"))
 
 week_S <- function(s, w) {
@@ -53,11 +52,7 @@ week_ratings <- function(s, w, bs = s) {        # bs: season whose LOSO xEPA wei
   S <- week_S(s, w); sc <- as.character(s)
   pl <- fe(S, P$epa); plain <- pl$off - pl$def
   wo <- fe(S, BASES$nfelo$v_off)$off; wd <- fe(S, BASES$nfelo$v_def)$def
-  vo <- bv$vo; vd <- int_model_vd(bv$vd, vo, S$rows, sc, idelta)
-  a <- third_adj(S$rows, sc); vo <- vo + a$off; vd <- vd + a$def
-  of <- \(v) fe(S, v, bv$w)$off; df <- \(v) -fe(S, v, bv$w)$def
-  M <- cbind(OFF = of(vo), DEF = df(vd), offR = of(vo * in_R), defR = df(vd * in_R),
-             sack = df(vd * f_sack), incd = df(P$epa * depth * f_inc), wp = of(vo * wpb) + df(vd * wpb))
+  M <- xepa_cols(S, sc, fe_fun = \(v, w) fe(S, v, w))
   b <- BETA[[as.character(bs)]]
   list(teams = S$teams, plain = setNames(plain, S$teams), def_plain = setNames(pl$def, S$teams), wepa_adj = setNames(wo - wd, S$teams),
        xepa = setNames(as.vector(M[, names(b)] %*% b), S$teams), srs = srs(s, w, S$teams))
