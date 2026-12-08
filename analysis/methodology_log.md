@@ -1178,3 +1178,74 @@ not just split-half repeatability of the sub-stat.
 
 Drive-stat pros/cons: see the summary doc. Recommendation: drive points as an EP-drift monitor, and xEPA per drive as a
 candidate early-season blend input. No raw points per drive in the full-season rating.
+
+---
+
+## Inside the 10s: leverage (2026-12-08, `R/41_inside_ten.R`)
+
+User's red-zone idea, clarified: the EP curve bends inside the 10s, so plays there carry more leverage. Value them as if at
+midfield, or regress them, unless goal-line success is replicable.
+
+Premises (scratch check, numbers in the summary doc):
+- EP slope per yard (1st & 10 / goal): 0.11–0.17 inside the opponent's 10 vs 0.05–0.06 elsewhere, including own 1–10.
+- Share of scrimmage plays: opp 1–10 6.9%, own 1–10 3.2%. Mean |EPA|: 1.15 / 0.68 vs 0.80 between the 10s.
+- Per play, inside-10 play predicts later between-the-10s play at the rate equal information implies (off opp-10 EPA
+  0.18 observed vs 0.19 expected; SR 0.25 vs 0.20; own-10 0.14 vs 0.13; def opp-10 0.08 vs 0.10).
+
+Variants vs current xEPA (v3 + third-down c, fitted offR/defR):
+- A, midfield revaluation, nflfastR 6.0.0 EP model. Before = same down and distance at the 50. After = 1st & 10 at
+  50 − yards on a first down or TD; next down otherwise; flipped on a failed 4th down. Turnovers are unchanged.
+  The centered version keeps the zone mean (other seasons).
+  - Ac_both +0.0021 [−0.004, +0.009], 9/15.
+  - Ac_opp +0.0015, 6/15.
+  - A_both (uncentered) +0.0018, 10/15.
+  - A_both_noR +0.0013, 11/15.
+  - Ac_both_noR −0.0006.
+  - Uncentered opp-10 mean EPA becomes −0.31 vs +0.15 actual; the opp-10 sd goes from 1.33 to 0.85.
+- B, regress to the zone mean: half −0.0002, full −0.0119 [−0.026, +0.002].
+- C, fitted opp-10 columns: −0.0008 (with R), −0.0025 (no R). Weights vs a non-RZ play: offense 11–20 1.40, 1–10 0.78;
+  defense 11–20 1.36, 1–10 0.61. Folds are consistent.
+- EP-model caveat: the installed model reads +0.445 vs stored ep at the snap (sd 0.41, cor 0.997). Rebuilt EPA at the actual
+  spot vs stored: r 0.957. The same model is used for both A states.
+
+Read: the leverage theory holds inside the opponent's 10 (the data down-weights it), and the 11–20 fringe is up-weighted.
+The single offR weight (1.10) averages the two. No variant is beyond noise. Options for the user: adopt Ac_both (theory, no
+fitted parameters), split the red zone into two fitted zones, or leave it as is.
+
+Correction (2026-12-08, user question): variant A maps 1st & goal at X to 1st & X at the 50. Short versions of that state are
+rare (penalties only), and the nflfastR 6.0.0 EP model overvalues them: 1st & 2 at the 50 = 3.48 vs 1st & 10 at the 48 = 2.90.
+- A 2-yard TD from the 2 revalues to −0.58 (actual +0.77); a stuff revalues to −0.61 (actual −0.40).
+- So A all but erases TD vs stuff on short goal-to-go plays. A's result is not a valid test of the leverage idea, and the
+  "adopt Ac_both" option is withdrawn.
+- The C 11–20 premium (1.40×) is not in xEPA (current offR/defR: 1.10 / 1.02 on all of ≤ 20). It is unexplained: the
+  11–20 EPA sd is 1.34 vs 1.16 between the 20s, the LOSO folds overlap 14/15, and the out-of-sample score is −0.0008.
+Proposed fix: shrink each inside-10 play's deviation from its down × distance × yardline cell mean by
+sd(midfield cell) / sd(its cell).
+
+Inside-10 follow-up (2026-12-08, user design):
+- A2: goal-to-go → same down & 10 at the 50, gains scaled by 10 / ytg, losses unscaled. Other inside-10 plays keep down and
+  distance at the 50.
+- D: v ← m_cell + k·(v − m_cell); cell = down × ytg bucket × yardline bucket; k = sd(between the 20s) / sd(zone), capped
+  at 1: 0.76 at the opponent's 10, 1.00 at your own.
+
+1st & goal at the 2, DEV means (actual / A / A2):
+- TD: 0.93 / −0.50 / 0.61
+- 1-yard gain: −0.13 / −0.40 / 0.07
+- No gain: −0.40 / −0.54 / −0.41
+- Loss: −0.83 / −0.92 / −0.82
+- D: TD ≈ 0.71, stuff ≈ −0.26
+
+Results vs current xEPA:
+- A2c_both: +0.0019 [−0.003, +0.007], 8/15
+- A2_both (uncentered): +0.0023, 9/15
+- A2c_both_noR: −0.0003 (vs noR +0.0008), 9/15
+- D: +0.0006
+- D_noR: −0.0014
+- A2c_both + QB vs current + QB: +0.0013
+
+All within noise. The cleanest is A2c_both_noR (ties, two fewer fitted weights); the best point estimate is A2c_both.
+Awaiting user decision.
+
+Decision (user, 2026-12-08): option 1. xEPA = v3 + third-down (c) + inside-10 goal-to-go 1st & 10 scale (A2, centered, both
+10s), with no fitted offR/defR. DEV r 0.421. Fitted columns: OFF, DEF, sack, incd, wp. The weekly harness (35–37) still uses
+the previous xEPA (with offR/defR) until it is rebuilt.
