@@ -1137,3 +1137,44 @@ Same season, offense, z-scored within season:
 
 Conclusion: consistency isn't predictive beyond EPA. EPA telescopes within drives, so sustained drives are already credited.
 Keep xEPA per play; no drive or consistency terms.
+
+---
+
+## Red zone (#12) and breakaway luck (#14) (2026-12-07, `R/39_red_zone.R`, `R/40_breakaway.R`)
+
+**Red zone.**
+- Trip = a drive with a scrimmage snap at yardline ≤ 20; entry = its first such snap (end-of-half drives dropped).
+  23,504 DEV trips, TD rate 0.545.
+- p_lg = glm(td ~ ns(yl, 3) + down). Δ by entry bucket = trip EPA (entry onward) on TD trips − on non-TD trips:
+  4.25 / 4.58 / 4.69 / 4.80.
+- Skill vs non-RZ success rate: offense c 1.11, defense c 0.72. sd_u 0.019 / 0.018. B at a full season (n ≈ 49) 0.07 for both.
+- Results:
+  - rz_reg − rz_fit (current): −0.024 [−0.039, −0.009], p 1.00; wins in 4 of 15 seasons.
+  - rz_none − rz_fit: −0.001. rz_both: −0.021. With QB: −0.018.
+- Checks (`R/39b_red_zone_checks.R`):
+  - B forced to 1 gives +0.000 (sanity). Off only −0.012, def only −0.010, half −0.007, B = 0 −0.024.
+  - Removing all (td − p_lg)·Δ: −0.026.
+  - Split-half: raw RZ TD over expected off 0.126 / def 0.094. Residual after c·SRo: −0.022 / 0.063.
+  - Odd-week RZ TD rate vs even-week non-RZ SR: 0.275 (off).
+  - Adjustment sd 1.6 points per game (net) vs net EPA sd 6.6; cor −0.26.
+- Read: RZ TD rate is a noisy measure of overall offensive quality, not RZ-specific luck. Shrinking it toward a noisy SR
+  target discards signal. Recommendation: no RZ adjustment; offR/defR could be dropped (−0.001).
+
+**Breakaway.**
+- Breakaway = scrimmage, non-turnover, yards gained ≥ 20: 27,036 plays (5.6%), mean EPA 2.31.
+  Long TD = breakaway TD with ≥ 40 yards: 1,912 plays, EPA 5.08.
+- Split-half, off / def: rate 0.309 / 0.203; EPA per breakaway 0.006 / 0.017; start yardline 0.134 / 0.024.
+- Variants vs current xEPA (shift applied to vo and vd alike; targets from the other seasons, by run/pass):
+  - td_start −0.0009 [−0.0025, +0.0008]
+  - bk_half −0.0026
+  - bk_len −0.0041
+  - bk_full −0.0078 [−0.018, +0.002]
+  - Seasons won: 6 / 9 / 7 / 6 of 15.
+- Recommendation: no breakaway adjustment. Breakaway rate is a repeatable trait, a candidate for the early-season model.
+
+Lesson: the luck adjustments that work remove league-level chance (recoveries, return yards). Deviations from a model of the
+team (3rd down, RZ, breakaways) are neutral or harmful. Test future luck ideas against future margin or future overall play,
+not just split-half repeatability of the sub-stat.
+
+Drive-stat pros/cons: see the summary doc. Recommendation: drive points as an EP-drift monitor, and xEPA per drive as a
+candidate early-season blend input. No raw points per drive in the full-season rating.
