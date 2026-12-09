@@ -22,6 +22,12 @@
 #      Replaces the fitted win-probability column.
 #      options(xepa_game_script = FALSE) before sourcing gives the
 #      2026-12-08 version (with the wp column) for reproducing 42/43.
+#   5. blocked kicks (44_special_teams.R, user decision 2026-12-09): a
+#      blocked punt / FG / XP is valued as the league-average result of that
+#      kick unblocked (punts by 10-yard field-position bucket, FGs by distance
+#      bin, XPs overall). Defense side of blocked FGs stays with the FG
+#      expected-make shift. options(xepa_blocks = FALSE) turns it off
+#      (42, 43, 44 do, to reproduce their recorded results).
 # Team columns (two-way FE opponent adjustment): OFF, DEF, sack (defense on
 # sacks), incd (incompletion depth).
 # xEPA = Σ βj·column; β by ridge, nested LOSO over DEV seasons (32_xepa_v3.R).
@@ -95,6 +101,25 @@ GS_SHIFT <- map(SS |> set_names(), function(s) {               # per-play value 
   list(vo = ifelse(gs_ok, -coalesce(eo[gs_state], 0), 0), vd = ifelse(gs_ok, -coalesce(ed[gs_state], 0), 0))
 })
 
+# --- blocked kicks: value as the unblocked average of that kick ------------------------------------------
+XEPA_BLK <- isTRUE(getOption("xepa_blocks", TRUE))
+BLK_SHIFT <- local({
+  e <- coalesce(P$epa, 0); pu <- pt == "punt"; xp <- pt == "extra_point" & !is.na(P$extra_point_result)
+  b_fg <- fg & P$field_goal_result == "blocked"; b_pu <- pu & z(P$punt_blocked); b_xp <- xp & P$extra_point_result == "blocked"
+  pr_td <- pu & z(P$touchdown) & e < -3 & !b_pu
+  pbk <- cut(coalesce(P$yardline_100, 60), seq(0, 100, 10))
+  map(SS |> set_names(), function(s) {
+    other <- seas != as.integer(s); this <- seas == as.integer(s); vo <- numeric(nrow(P))
+    k <- other & pu & !b_pu & !pr_td; m_pu <- tapply(e[k], pbk[k], mean)
+    k <- other & fg & !b_fg; m_fg <- tapply(e[k], fg_bin[k], mean)
+    m_xp <- mean(e[other & xp & !b_xp])
+    i <- which(this & b_pu); vo[i] <- coalesce(m_pu[as.character(pbk[i])], mean(m_pu, na.rm = TRUE)) - e[i]
+    i <- which(this & b_fg); vo[i] <- coalesce(m_fg[as.character(fg_bin[i])], mean(m_fg, na.rm = TRUE)) - e[i]
+    i <- which(this & b_xp); vo[i] <- m_xp - e[i]
+    list(vo = vo, vd = ifelse(b_fg, 0, vo))
+  })
+})
+
 # --- play values and team columns ------------------------------------------------------------------------
 bv <- base_vals(FULLCFG); idelta <- int_delta(bv$vo)
 XCOLS <- if (XEPA_GS) c("OFF", "DEF", "sack", "incd") else c("OFF", "DEF", "sack", "incd", "wp")
@@ -104,6 +129,7 @@ xepa_values <- function(rows, s) {
   a <- third_adj(rows, s); vo <- vo + a$off; vd <- vd + a$def
   d <- TEN_SHIFT[[s]]; vo <- vo + d; vd <- vd + d
   if (XEPA_GS) { g <- GS_SHIFT[[s]]; vo <- vo + g$vo; vd <- vd + g$vd }
+  if (XEPA_BLK) { b <- BLK_SHIFT[[s]]; vo <- vo + b$vo; vd <- vd + b$vd }
   list(vo = vo, vd = vd)
 }
 xepa_cols <- function(S, s, fe_fun = NULL) {

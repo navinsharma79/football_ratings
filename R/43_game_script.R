@@ -26,7 +26,7 @@
 # Output: data/processed/game_script_dev.parquet, game_script_effects_dev.parquet
 # =============================================================================
 
-options(xepa_game_script = FALSE)                     # built on the 2026-12-08 xEPA (before the game-script decision)
+options(xepa_game_script = FALSE, xepa_blocks = FALSE)                     # built on the 2026-12-08 xEPA (before the game-script decision)
 source(file.path(Sys.getenv("FOOTBALL_RATINGS_ROOT", "/home/sb/football_ratings"), "R", "xepa.R"))
 STATES <- c("trail_big", "trail", "close", "lead", "lead_big")
 gst <- as.character(cut(coalesce(P$wp, 0.5), c(0, .10, .25, .75, .90, 1), include.lowest = TRUE, labels = STATES))

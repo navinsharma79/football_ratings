@@ -1359,3 +1359,41 @@ Decision (user, 2026-12-09): adopt fix_all; it replaces the wp column.
 Design principle (user, 2026-12-09): inputs earn weight as the sample grows. In the combined model, make each input's weight a
 smooth function of games played (fit across seasons), and test early-only inputs (blowout down-weighting, close-game premium,
 per-drive EPA) inside that framework.
+
+---
+
+## Special-teams luck (2026-12-09, `R/44_special_teams.R`)
+
+Context: R/26 settled pooling (keep ST in the rating; no separate weights or components). User: leave ST weighting for now.
+
+Size and repeatability per team-season (pts/game sd; split-half r):
+- punting 0.68 / 0.35; kick return 0.53 / 0.24; KO coverage 0.54 / 0.23; own FG over expected 0.55 / 0.17;
+  punt return 0.59 / 0.16; blocks net 0.40 / 0.10; return TDs net 0.60 / 0.07.
+- Volume: 1.3 blocks and ~1.0 return TDs per team-season.
+
+Variants (shifts on vo/vd; constants from other seasons) vs current xEPA (0.4222):
+
+| variant | dA [CI] | h1 / h2 | seasons won | dB (pB) |
+|---|---|---|---|---|
+| blocks | +0.0021 [−0.0008, +0.0052], p 0.086 | +0.0016 / +0.0027 | 8 | +0.0007 |
+| kick (own FG/XP at expected; XP added to defense) | +0.0008 | −0.0005 / +0.0024 | 5 | −0.0058 (0.961) |
+| kick_half | +0.0008 | | 6 | −0.0023 |
+| ret_td | −0.0012 | | 7 | +0.0016 |
+| all | +0.0008 | | 8 | −0.0042 |
+| all + QB | +0.0003 | | | |
+
+- Blocks = unblocked average by punt yardline bucket / FG distance bin / XP overall; defense FG blocks are left to fg_shift.
+- Return TDs = mean EPA of non-TD returns ≥ 40 yds of that kick type.
+- Kick: FG glm(dist, dome) from other seasons, also applied at XP distance.
+- 419 return TDs, 645 blocks in DEV.
+
+Recommendation: adopt blocks; reject own-kicker neutralization (hurts early in season) and return TDs. Awaiting user decision.
+
+Decision (user, 2026-12-09): adopt blocks; reject kick and ret_td.
+- R/xepa.R applies BLK_SHIFT (options(xepa_blocks = FALSE) turns it off; 42/43/44 set it to reproduce).
+- New canonical: view A 0.4243, view B 0.3740. Median weights: OFF 42.42, DEF 32.65, sack −4.53, incd −32.87.
+- Weekly rerun, new − previous (game-script) xEPA on the same games:
+  - xepa: 2–4 +0.0026, 13–17 +0.0012, 2–17 +0.0005
+  - xepa_full: 1–17 +0.0008 [−0.0012, +0.0028]
+  - All within noise.
+- xepa_full vs nfelo (2009–15): 13–17 +0.007, overall −0.041. vs spread: 13–17 +0.003, overall −0.026.

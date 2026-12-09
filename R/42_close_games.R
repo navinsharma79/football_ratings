@@ -22,7 +22,7 @@
 # Output: data/processed/close_games_dev.parquet
 # =============================================================================
 
-options(xepa_game_script = FALSE)                     # built on the 2026-12-08 xEPA (before the game-script decision)
+options(xepa_game_script = FALSE, xepa_blocks = FALSE)                     # built on the 2026-12-08 xEPA (before the game-script decision)
 source(file.path(Sys.getenv("FOOTBALL_RATINGS_ROOT", "/home/sb/football_ratings"), "R", "xepa.R"))
 wpv <- coalesce(P$wp, 0.5)
 gs <- case_when(wpv < 0.10 | wpv > 0.90 ~ "blowout", wpv < 0.25 | wpv > 0.75 ~ "lopsided", TRUE ~ "close")
