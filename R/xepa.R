@@ -15,8 +15,15 @@
 #      50, gains scaled by 10 / yards to go (losses unscaled); other inside-10
 #      plays keep down and distance at the 50; each zone keeps its league
 #      mean (other seasons). Turnovers unchanged.
+#   4. game script (43_game_script.R, user decision 2026-12-09): each
+#      scrimmage play gets its game state's within-team effect added back,
+#      per side (offense win probability at the snap: < 10, 10–25, 25–75,
+#      75–90, > 90%); e.g. the leader's offense in a blowout +0.068/play.
+#      Replaces the fitted win-probability column.
+#      options(xepa_game_script = FALSE) before sourcing gives the
+#      2026-12-08 version (with the wp column) for reproducing 42/43.
 # Team columns (two-way FE opponent adjustment): OFF, DEF, sack (defense on
-# sacks), incd (incompletion depth), wp (win-probability leverage).
+# sacks), incd (incompletion depth).
 # xEPA = Σ βj·column; β by ridge, nested LOSO over DEV seasons (32_xepa_v3.R).
 # Constants for season s always come from the other DEV seasons.
 #
@@ -68,20 +75,43 @@ TEN_SHIFT <- map(SS |> set_names(), function(s) {            # value shift on th
   d <- numeric(nrow(P)); d[i] <- epa_ten[i] + sh[ten_zone[i]] - P$epa[i]; d
 })
 
+# --- game script: within-team effect of game state, per side ------------------------------------------------
+XEPA_GS <- isTRUE(getOption("xepa_game_script", TRUE))
+GS_STATES <- c("trail_big", "trail", "close", "lead", "lead_big")
+gs_state <- as.character(cut(coalesce(P$wp, 0.5), c(0, .10, .25, .75, .90, 1), include.lowest = TRUE, labels = GS_STATES))
+gs_ok <- is_scrim & has_pos & !is.na(P$epa)
+GS_EFF_SEASON <- map_dfr(SS, function(s) {
+  S <- H$A[[s]]; f <- fe2(prep_S(S, rep(1, nrow(P))), P$epa)
+  off <- setNames(f$off, S$teams); def <- setNames(f$def, S$teams); i <- S$rows[gs_ok[S$rows]]
+  x <- tibble(st = gs_state[i], eo = P$epa[i] - def[P$defteam[i]], ed = P$epa[i] - off[P$posteam[i]])
+  one <- function(tm, e, side) tibble(st = x$st, tm = tm, e = e) |> group_by(tm, st) |> summarise(n = n(), e = mean(e), .groups = "drop") |>
+    group_by(tm) |> mutate(d = e - e[st == "close"]) |> ungroup() |> filter(st != "close") |>
+    group_by(st) |> summarise(d = weighted.mean(d, n), n = sum(n), .groups = "drop") |> mutate(side = side)
+  bind_rows(one(P$posteam[i], x$eo, "off"), one(P$defteam[i], x$ed, "def")) |> mutate(season = s)
+})
+GS_SHIFT <- map(SS |> set_names(), function(s) {               # per-play value shifts for season s (constants from the others)
+  e <- GS_EFF_SEASON |> filter(season != s) |> group_by(side, st) |> summarise(d = weighted.mean(d, n), .groups = "drop")
+  eo <- c(close = 0, setNames(e$d[e$side == "off"], e$st[e$side == "off"])); ed <- c(close = 0, setNames(e$d[e$side == "def"], e$st[e$side == "def"]))
+  list(vo = ifelse(gs_ok, -coalesce(eo[gs_state], 0), 0), vd = ifelse(gs_ok, -coalesce(ed[gs_state], 0), 0))
+})
+
 # --- play values and team columns ------------------------------------------------------------------------
 bv <- base_vals(FULLCFG); idelta <- int_delta(bv$vo)
-XCOLS <- c("OFF", "DEF", "sack", "incd", "wp")
+XCOLS <- if (XEPA_GS) c("OFF", "DEF", "sack", "incd") else c("OFF", "DEF", "sack", "incd", "wp")
 xepa_values <- function(rows, s) {
   s <- as.character(s)
   vo <- bv$vo; vd <- int_model_vd(bv$vd, vo, rows, s, idelta)
   a <- third_adj(rows, s); vo <- vo + a$off; vd <- vd + a$def
-  d <- TEN_SHIFT[[s]]; list(vo = vo + d, vd = vd + d)
+  d <- TEN_SHIFT[[s]]; vo <- vo + d; vd <- vd + d
+  if (XEPA_GS) { g <- GS_SHIFT[[s]]; vo <- vo + g$vo; vd <- vd + g$vd }
+  list(vo = vo, vd = vd)
 }
 xepa_cols <- function(S, s, fe_fun = NULL) {
   if (is.null(fe_fun)) { Q <- prep_S(S, bv$w); fe_fun <- function(v, w) fe2(Q, v) }
   x <- xepa_values(S$rows, s); vo <- x$vo; vd <- x$vd
   of <- \(v) fe_fun(v, bv$w)$off; df <- \(v) -fe_fun(v, bv$w)$def
-  m <- cbind(OFF = of(vo), DEF = df(vd), sack = df(vd * f_sack), incd = df(P$epa * depth * f_inc), wp = of(vo * wpb) + df(vd * wpb))
+  m <- cbind(OFF = of(vo), DEF = df(vd), sack = df(vd * f_sack), incd = df(P$epa * depth * f_inc))
+  if (!XEPA_GS) m <- cbind(m, wp = of(vo * wpb) + df(vd * wpb))
   rownames(m) <- S$teams
   m
 }

@@ -1280,3 +1280,82 @@ New headline (37):
 - xepa_full 1–17 0.378.
 - vs nfelo (2009–15): 13–17 +0.002, 2–4 −0.057, overall −0.041.
 - vs spread: −0.027.
+
+---
+
+## #8 close games vs blowouts (2026-12-08, `R/42_close_games.R`)
+
+States by snap wp: close 25–75% (0.520 of scrimmage plays), lopsided (0.237), blowout < 10% / > 90% (0.242).
+
+Information per play (odd-week state EPA/play → even-week close EPA/play), observed vs expected under equal per-play
+information:
+- Offense: lopsided 0.291 vs 0.272; blowout 0.247 vs 0.271.
+- Defense: lopsided 0.197 vs 0.092; blowout 0.110 vs 0.091.
+
+Variants vs current (fitted shared wp column; its implied multipliers are off close 0.94 / blowout 1.06, def 0.92 / 1.08):
+
+| variant | dA [CI] | seasons won | dB |
+|---|---|---|---|
+| equal (no wp column) | 0.0000 [−0.0016, +0.0017] | 8 | +0.004 |
+| close ×1.2 | −0.0019 | 8 | +0.013 |
+| close ×1.4 | −0.0075 [−0.019, +0.004] | 8 | +0.018 |
+| drop wp < 5% / > 95% | −0.0066 | 6 | +0.013 |
+| drop < 10% / > 90% | −0.0165 [−0.032, +0.003] | 6 | +0.009 |
+| drop < 10% / > 90%, 4th quarter only | −0.0039 | 6 | +0.003 |
+| buckets (fitted) | +0.0009 [−0.0004, +0.0024] | 11 | +0.002 |
+
+Bucket weights vs close: off lopsided 1.13, blowout 1.06; def 1.17 / 1.08. DEF/OFF weight 0.78 [0.76, 0.82].
+
+Read:
+- Full-season: no close-game premium. The wp column is worth 0, so equal weighting ties.
+- View B (games 1–8): a close-game premium helps, +0.013 to +0.018 (no CI).
+- Candidate: a fading close-game premium in the weekly early-season blend.
+- Recommendation: drop the wp column. Awaiting user decision.
+
+---
+
+## #8 game script (2026-12-08, `R/43_game_script.R`)
+
+Theory (user): in blowouts, play-calling changes.
+- Winning offense runs (lower EPA by choice); winning defense mixed.
+- Losing offense mixed; losing defense flattered (faces runs and backups).
+
+Within team-season effects (opponent-adjusted plain FE; vs the team's own close-game EPA/play; DEV pooled; season sd 0.02–0.03):
+- Offense: lead_big −0.068, lead −0.023, trail +0.015, trail_big +0.004.
+- Defense allowed, keyed by the offense's state: lead_big −0.062, lead −0.020, trail +0.015, trail_big +0.003.
+- Pass rate: lead_big −0.19, trail_big +0.21.
+
+Variants replace the wp column:
+- fix_all: vo −= off effect[state], vd −= def effect[state]; constants from other seasons.
+- fix_big: only offense lead_big and defense lead_big.
+- wt_half / wt_steps: FE weights 0.5 for blowout plays (and 0.75 for lopsided).
+- fix_wt: fix_all + wt_half.
+
+| variant | dA vs current [CI] | dB (pB) |
+|---|---|---|
+| fix_all | +0.0012 [−0.0021, +0.0050], h1/h2 +0.0015 / +0.0009, 7/15 seasons | +0.0094 (0.000) |
+| fix_big | +0.0011 [−0.0014, +0.0040], 8/15 | +0.0071 (0.000) |
+| wt_half | −0.0027 | +0.0129 (0.012) |
+| wt_steps | −0.0061 | +0.0143 (0.010) |
+| fix_wt | −0.0027 | +0.0153 (0.008) |
+| fix_all + QB | +0.0012 | +0.0088 (0.000) |
+
+- vs equal: fix_all +0.0012 (p 0.17), dB +0.0052 (0.001).
+- Correction per team (net): sd 0.73 points per game, range [−1.88, +2.09]; cor with xEPA rating 0.85.
+
+Recommendation: replace the wp column with fix_all. Blowout down-weighting is a candidate for the early-season blend.
+Awaiting user decision.
+
+Decision (user, 2026-12-09): adopt fix_all; it replaces the wp column.
+- R/xepa.R now applies the game-script shifts (GS_SHIFT) and uses XCOLS = OFF, DEF, sack, incd. With
+  options(xepa_game_script = FALSE) it reproduces the 2026-12-08 version; 42 and 43 set that option so their results reproduce.
+- New canonical: view A 0.4222, view B 0.3732. Median weights: OFF 42.37, DEF 32.63, sack −5.02, incd −31.35.
+- Weekly rerun, new − old on the same games:
+  - xepa 2–17 +0.0044 [+0.0012, +0.0073]
+  - xepa_qb +0.0041 [+0.0012, +0.0068]
+  - xepa_full 13–17 +0.0025 [0.0000, +0.0056]; 1–17 +0.0002; wk1 −0.0056
+- xepa_full vs nfelo (2009–15): 13–17 +0.005, 2–4 −0.058, overall −0.041. vs spread: 13–17 +0.002, overall −0.027.
+
+Design principle (user, 2026-12-09): inputs earn weight as the sample grows. In the combined model, make each input's weight a
+smooth function of games played (fit across seasons), and test early-only inputs (blowout down-weighting, close-game premium,
+per-drive EPA) inside that framework.
