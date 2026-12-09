@@ -1439,3 +1439,58 @@ Trend check (user): per-season OLS on odd→even rows, bootstrap SE (MAD); WLS s
 - Conclusion: the era means are consistent with the passing-era story, but no trend is distinguishable from noise on DEV. The detectable slope is ~0.5/decade for def/off.
 - Revisit with VAL + TEST seasons using rolling multi-season windows, tested as "a recent-window weight predicts the next season better than an all-years weight".
 - incd coefficients are NA before air yards exist (pre-2006 seasons).
+
+---
+
+## Preseason model (2026-12-09; `R/46_preseason_last.R`, `R/47_preseason_roster.R`)
+
+User decisions:
+- No market inputs.
+- Coordinators come from the user (PFR via browser; scripted access is Cloudflare-blocked).
+- Roster change = last season's playing time vs the week-1 roster (incl. RES).
+  Current-season snaps would leak (in-season model only).
+
+Data (gitignored, data/external/nflverse, ≤ 2015): weekly rosters 2002–15, season rosters 2000–15,
+snap counts 2012–15, schedules (head coaches). Depth charts 2001–15: exactly 11 starters per unit-week.
+
+Structure:
+- Stage A: preseason rating = margin ~ preseason terms + home on all games of the other seasons (LOSO).
+- Stage B: weekly blend per bucket with that single term. Scored 2003–15.
+- First try (prior terms fitted per week bucket) was unstable: ~200 week-1 games.
+
+Piece 1 (46), preseason rating, all games / week 1 / blend 1–17:
+
+| variant | all games | week 1 | blend 1–17 |
+|---|---|---|---|
+| base (s−1 xEPA + qbp) | 0.302 | 0.281 | 0.379 |
+| + s−2 (two) | 0.314 (+0.0121 [+0.0016, +0.0224]) | 0.309 | 0.386 (+0.0066, p 0.069) |
+| side (p_off, p_def) | 0.301 | 0.277 | 0.378 |
+| late (+ weeks 9+ of s−1) | 0.302 | 0.286 | 0.380 |
+| all | 0.313 | | 0.386 |
+
+- two coefficients: s−1 1.04, s−2 0.33, qbp 0.88.
+- Year to year (team ratings): total 0.470, offense 0.471, defense 0.290, s−2 → s 0.364, late half → next 0.425.
+
+Piece 2 (QB): the qbp prior (R/18) already has multi-season EPA, an aging curve, draft pick and a rookie flag; preseason coefficient 0.88.
+
+Pieces 3–6 (47), all QB-free, added to two. Δ vs two, preseason rating all games / week 1:
+
+| piece | Δ all games | Δ week 1 |
+|---|---|---|
+| cont (p × (ret − mean)) | −0.0033 | −0.005 |
+| trans (transported unit ratings replace p_xepa) | −0.0092 | −0.008 |
+| trans_plus | −0.0041 (p 0.995) | |
+| age | −0.0016 | |
+| hc (new_hc, new_hc × p_tot) | −0.0044 | −0.009 |
+| draft | +0.0004 | −0.012 |
+
+- cont coefficients: −0.46 / −0.88 (wrong sign).
+- Age: defense −0.46 pts per year, offense ~0. New head coach −0.7 pts. Draft: offense −1.65, defense −0.12.
+- Returning share: 0.70 off, 0.69 def. New head coach in 20% of team-seasons. r(tr, p) 0.96.
+- Starter-week share vs snap share (2012–15): r 0.739 (75% matched).
+- Read: playing-time-based roster terms add nothing beyond last season's rating. Next: a per-player quality weight.
+Coordinators pending the user's file.
+
+Decision (user, 2026-12-09): adopt the two-season prior.
+- Preseason rating = R/46 stage A with p_xepa (s−1), p2_tot (s−2), qbp; the weekly blend = stage B.
+- Replaces the per-bucket prior fit in R/37.

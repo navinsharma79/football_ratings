@@ -1,0 +1,99 @@
+# =============================================================================
+# 46_preseason_last.R
+# Preseason model, piece 1 (user plan, 2026-12-09): a better "last season".
+# The current prior (37_weekly_prior.R) is t's full-season xEPA rating in
+# s−1, one coefficient per week bucket (+ the QB preseason term qbp).
+# Theory:
+#   side   offense carries over more than defense (year-to-year r 0.43 vs
+#          0.28), so last season's offense and defense get separate weights
+#          (each regresses to the mean at its own rate)
+#   two    one season is a noisy sample of a team; the season before adds
+#          information about what persists (s−2 rating, own weight)
+#   late   the second half of s−1 is closer in time to s (rookies developed,
+#          injuries, coaching changes already in place): weeks 9+ of s−1 as
+#          its own term next to the full season
+#   all    side + two + late
+# No market inputs (user, 2026-12-09). Ratings: xEPA (canonical, weekly
+# harness FE with ridge 60), weights BETA[[s]] (LOSO, never fitted on s).
+# Two stages (a first try fitted the prior terms per week bucket: week 1 has
+# ~200 games, so the weights were unstable):
+#   A  preseason rating: margin ~ preseason terms + home on ALL games of the
+#      other seasons (LOSO), i.e. the best pre-week-1 prediction of season s
+#   B  weekly blend as in 37, with the preseason rating as one term:
+#      margin ~ xepa + qbv + qbc + pre + home per week bucket, LOSO
+# Scored on 2003-15 (s−2 needs 2001).
+# Output: data/processed/preseason_last_dev.parquet
+# Library use: options(preseason_lib = TRUE) gives G (with p_off, p_def,
+# p_tot, p2_tot, pl_tot), PRI, stageA(), stageB() without running the tests.
+# =============================================================================
+
+options(weekly_lib = TRUE)
+source(file.path(Sys.getenv("FOOTBALL_RATINGS_ROOT", "/home/sb/football_ratings"), "R", "35_weekly_harness.R"))
+
+G <- read_parquet(file.path(PROJ_ROOT, "data", "processed", "weekly_prior_dev.parquet")) |> filter(season >= 2003)
+SEAS <- sort(unique(G$season))
+
+range_S <- function(s, lo, hi) {                       # plays of season s in weeks [lo, hi)
+  rows <- which(P$season == s & P$week >= lo & P$week < hi)
+  teams <- H$A[[as.character(s)]]$teams; nt <- length(teams); n <- length(rows)
+  pos <- factor(P$posteam[rows], teams); def <- factor(P$defteam[rows], teams)
+  D <- sparseMatrix(i = rep(seq_len(n), 3), j = c(rep(1L, n), 1L + as.integer(pos), 1L + nt + as.integer(def)),
+                    x = c(P$is_home[rows], rep(1, 2 * n)), dims = c(n, 1 + 2 * nt))
+  list(rows = rows, nt = nt, D = D[, -(2 + nt)], teams = teams)
+}
+parts <- function(s, lo, hi, bs) {                     # offense part, defense part, total of t's xEPA rating
+  S <- range_S(s, lo, hi); M <- xepa_cols(S, as.character(s), fe_fun = \(v, w) fe(S, v, w)); b <- BETA[[as.character(bs)]]
+  off <- b["OFF"] * M[, "OFF"]; tot <- as.vector(M[, names(b)] %*% b)
+  tibble(team = S$teams, off = as.vector(off), def = tot - as.vector(off), tot = tot)
+}
+PRI <- map_dfr(SEAS, function(s) {
+  f1 <- parts(s - 1, 1, 99, s); f2 <- parts(s - 2, 1, 99, s); l1 <- parts(s - 1, 9, 99, s)
+  f1 |> rename(p_off = off, p_def = def, p_tot = tot) |>
+    left_join(f2 |> select(team, p2_tot = tot), by = "team") |> left_join(l1 |> select(team, pl_tot = tot), by = "team") |> mutate(season = s)
+})
+cat(sprintf("Check: p_tot vs stored p_xepa prior (home - away), r = %.4f\n",
+  { h <- G |> select(season, home_team) |> left_join(PRI, by = c("season", "home_team" = "team")); a <- G |> select(season, away_team) |> left_join(PRI, by = c("season", "away_team" = "team"))
+    cor(coalesce(h$p_tot, 0) - coalesce(a$p_tot, 0), G$p_xepa) }))
+cat("Year-to-year r (team ratings): ")
+yy <- PRI |> left_join(PRI |> transmute(season = season - 1, team, nxt = p_tot, nxt_off = p_off, nxt_def = p_def), by = c("season", "team")) |> filter(!is.na(nxt))
+cat(sprintf("total %.3f, offense %.3f, defense %.3f; s-2 to s %.3f; late half to next season %.3f\n",
+  cor(yy$p_tot, yy$nxt), cor(yy$p_off, yy$nxt_off), cor(yy$p_def, yy$nxt_def), cor(yy$p2_tot, yy$nxt, use = "complete"), cor(yy$pl_tot, yy$nxt)))
+
+dif <- function(v) { h <- G |> select(season, team = home_team) |> left_join(PRI, by = c("season", "team")); a <- G |> select(season, team = away_team) |> left_join(PRI, by = c("season", "team"))
+  coalesce(h[[v]], 0) - coalesce(a[[v]], 0) }        # expansion team without history: average
+for (v in c("p_off", "p_def", "p_tot", "p2_tot", "pl_tot")) G[[v]] <- dif(v)
+
+INS <- c("xepa", "qbv", "qbc")
+lm_cf <- function(i, X) lm.fit(cbind(as.matrix(G[i, X, drop = FALSE]), home = G$home[i]), G$margin[i])$coefficients
+stageA <- function(X) {                                 # preseason rating (home - away), LOSO over seasons
+  pred <- numeric(nrow(G))
+  for (s in SEAS) { te <- which(G$season == s); cf <- lm_cf(which(G$season != s), X); pred[te] <- as.matrix(G[te, X, drop = FALSE]) %*% cf[X] }
+  list(pred = pred, coef = round(lm_cf(seq_len(nrow(G)), X), 3))
+}
+stageB <- function(pre) {                               # weekly blend: in-season terms + the preseason rating, per bucket
+  G$pre <- pre; pred <- numeric(nrow(G))
+  for (bk in levels(G$bucket)) { Xb <- if (bk == "1") "pre" else c(INS, "pre")
+    for (s in SEAS) { te <- which(G$bucket == bk & G$season == s); cf <- lm.fit(cbind(as.matrix(G[which(G$bucket == bk & G$season != s), Xb]), home = G$home[G$bucket == bk & G$season != s]), G$margin[G$bucket == bk & G$season != s])$coefficients
+      pred[te] <- as.matrix(G[te, Xb, drop = FALSE]) %*% cf[Xb] } }
+  pred
+}
+if (!isTRUE(getOption("preseason_lib"))) {
+SPECS <- list(base = c("p_xepa", "qbp"), side = c("p_off", "p_def", "qbp"), two = c("p_xepa", "p2_tot", "qbp"),
+              late = c("p_xepa", "pl_tot", "qbp"), all = c("p_off", "p_def", "p2_tot", "pl_tot", "qbp"))
+FA <- map(SPECS, stageA)
+cli::cli_h2("Stage A (preseason rating) coefficients, all seasons")
+print(bind_rows(map(FA, \(f) as_tibble(as.list(f$coef))), .id = "spec"))
+for (n in names(SPECS)) { G[[paste0("pre_", n)]] <- FA[[n]]$pred; G[[n]] <- stageB(FA[[n]]$pred) }
+G$old_blend <- G$xepa_full                              # 37's per-bucket prior fit, for reference
+
+sc <- make_scorer(G, all_label = "1-17")
+tab <- bind_rows(map_dfr(c(paste0("pre_", names(SPECS)), names(SPECS), "old_blend", "spread_line"), sc$summ),
+                 sc$summ("nfelo_live", nf_seasons, "nfelo_live (2009-15)"), sc$summ("base", nf_seasons, "base (2009-15)"))
+cli::cli_h1("Preseason piece 1: last season, DEV 2003-15 (games {nrow(G)})")
+print(sc$wide(tab), width = 200)
+pairs <- bind_rows(map(setdiff(names(SPECS), "base"), \(n) sc$pair(paste0("pre_", n), "pre_base")),
+                   map(setdiff(names(SPECS), "base"), \(n) sc$pair(n, "base")), sc$pair("base", "old_blend"))
+print(pairs |> filter(bucket %in% c("1", "2-4", "5-8", "13-17", "1-17")) |> mutate(across(where(is.double), \(x) round(x, 4))), n = Inf, width = 200)
+write_parquet(G, file.path(PROJ_ROOT, "data", "processed", "preseason_last_dev.parquet"))
+cli::cli_alert_success("Wrote preseason_last_dev.parquet")
+}
