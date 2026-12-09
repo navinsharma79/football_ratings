@@ -28,6 +28,12 @@
 #      bin, XPs overall). Defense side of blocked FGs stays with the FG
 #      expected-make shift. options(xepa_blocks = FALSE) turns it off
 #      (42, 43, 44 do, to reproduce their recorded results).
+#   Side shrinkage (45_side_shrink.R, under test): options(xepa_side_shrink =
+#      "fit" | "tot") multiplies each team's offense column by n/(n + K_off)
+#      and its defense columns by n/(n + K_def), n = the team's plays on that
+#      side in the sample, K = noise/signal from odd-vs-even repeatability in
+#      the other seasons. "fit": OFF and DEF weights still fitted; "tot": one
+#      shared weight on OFF + DEF, so their ratio comes from repeatability.
 # Team columns (two-way FE opponent adjustment): OFF, DEF, sack (defense on
 # sacks), incd (incompletion depth).
 # xEPA = Σ βj·column; β by ridge, nested LOSO over DEV seasons (32_xepa_v3.R).
@@ -122,6 +128,13 @@ BLK_SHIFT <- local({
 
 # --- play values and team columns ------------------------------------------------------------------------
 bv <- base_vals(FULLCFG); idelta <- int_delta(bv$vo)
+XEPA_SS <- getOption("xepa_side_shrink", FALSE)
+side_n <- function(S) { i <- S$rows; w <- bv$w[i]
+  list(o = coalesce(as.vector(tapply(w, factor(P$posteam[i], S$teams), sum)), 0), d = coalesce(as.vector(tapply(w, factor(P$defteam[i], S$teams), sum)), 0)) }
+side_shrink <- function(m, S, s) { n <- side_n(S); k <- SIDE_K[[s]]
+  m[, "OFF"] <- m[, "OFF"] * n$o / (n$o + k["off"])
+  dc <- intersect(c("DEF", "sack", "incd"), colnames(m)); m[, dc] <- m[, dc] * (n$d / (n$d + k["def"]))
+  cbind(m[, setdiff(colnames(m), "TOT"), drop = FALSE], TOT = m[, "OFF"] + m[, "DEF"]) }
 XCOLS <- if (XEPA_GS) c("OFF", "DEF", "sack", "incd") else c("OFF", "DEF", "sack", "incd", "wp")
 xepa_values <- function(rows, s) {
   s <- as.character(s)
@@ -132,19 +145,30 @@ xepa_values <- function(rows, s) {
   if (XEPA_BLK) { b <- BLK_SHIFT[[s]]; vo <- vo + b$vo; vd <- vd + b$vd }
   list(vo = vo, vd = vd)
 }
-xepa_cols <- function(S, s, fe_fun = NULL) {
+xepa_cols <- function(S, s, fe_fun = NULL, raw = FALSE) {
   if (is.null(fe_fun)) { Q <- prep_S(S, bv$w); fe_fun <- function(v, w) fe2(Q, v) }
   x <- xepa_values(S$rows, s); vo <- x$vo; vd <- x$vd
   of <- \(v) fe_fun(v, bv$w)$off; df <- \(v) -fe_fun(v, bv$w)$def
   m <- cbind(OFF = of(vo), DEF = df(vd), sack = df(vd * f_sack), incd = df(P$epa * depth * f_inc))
   if (!XEPA_GS) m <- cbind(m, wp = of(vo * wpb) + df(vd * wpb))
   rownames(m) <- S$teams
+  if (!raw && !isFALSE(XEPA_SS)) m <- side_shrink(m, S, s)
   m
 }
 xepa_rating <- function(M, s) { b <- XEPA_FITS[[as.character(s)]]$b; setNames(as.vector(M[, names(b), drop = FALSE] %*% b), rownames(M)) }
 
 # --- fit (nested LOSO over DEV seasons) ---------------------------------------------------------------------
-XEPA_T <- add_tot(map(SS |> set_names(), \(s) map(subsets(s), \(S) xepa_cols(S, s))))
+XEPA_T <- add_tot(map(SS |> set_names(), \(s) map(subsets(s), \(S) xepa_cols(S, s, raw = TRUE))))
+SIDE_REL <- map_dfr(SS, \(t) { T <- XEPA_T[[t]]; no <- side_n(subsets(t)$odd); ne <- side_n(subsets(t)$even)
+  map_dfr(c(off = "OFF", def = "DEF"), \(cn) { tau2 <- cov(T$odd[, cn], T$even[, cn]); nh <- mean(c(no[[substr(cn, 1, 1) |> tolower()]], ne[[substr(cn, 1, 1) |> tolower()]]))
+    tibble(season = t, side = tolower(substr(cn, 1, 3)), tau2 = tau2, sig2 = ((var(T$odd[, cn]) + var(T$even[, cn])) / 2 - tau2) * nh, n_half = nh) }) })
+SIDE_K <- map(SS |> set_names(), \(s) { x <- SIDE_REL |> filter(season != s) |> group_by(side) |> summarise(K = mean(sig2) / mean(tau2))
+  setNames(x$K, x$side) })
+if (!isFALSE(XEPA_SS)) {
+  XEPA_T <- map(SS |> set_names(), \(s) map2(XEPA_T[[s]], subsets(s), \(m, S) side_shrink(m, S, s)))
+  XCOLS <- if (XEPA_SS == "tot") c("TOT", "sack", "incd") else XCOLS
+  cli::cli_alert_info("Side shrinkage K (plays, median over folds): offense {round(median(map_dbl(SIDE_K, 'off')))}, defense {round(median(map_dbl(SIDE_K, 'def')))}")
+}
 XEPA_FITS <- nested(list(x = XEPA_T), \(v) XCOLS)
 XEPA_R <- as_AB(XEPA_FITS, list(x = XEPA_T))
 cli::cli_alert_info("xEPA (canonical) DEV r, view A: {round(mean(score(H, XEPA_R$A, 'A')$r), 4)}; view B: {round(mean(score(H, XEPA_R$B, 'B')$r), 4)}")

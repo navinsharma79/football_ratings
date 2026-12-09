@@ -1397,3 +1397,45 @@ Decision (user, 2026-12-09): adopt blocks; reject kick and ret_td.
   - xepa_full: 1–17 +0.0008 [−0.0012, +0.0028]
   - All within noise.
 - xepa_full vs nfelo (2009–15): 13–17 +0.007, overall −0.041. vs spread: 13–17 +0.003, overall −0.026.
+
+---
+
+## #9 offense vs defense (2026-12-09, `R/45_side_shrink.R`)
+
+Current: one fitted DEF/OFF ratio 0.77 (folds 0.73–0.81). Repeatability, split-half: OFF 0.50, DEF 0.30; true sd 0.054 / 0.032; year to year 0.43 / 0.28.
+
+DEF scale grid (OFF = 1; fold weights otherwise fixed):
+
+| k | rA | 2001–08 | 2009–15 | rB |
+|---|---|---|---|---|
+| 0.5 | 0.419 | 0.394 | 0.448 | 0.377 |
+| 0.6 | 0.422 | 0.399 | 0.449 | 0.377 |
+| 0.77 | 0.424 | 0.403 | 0.448 | 0.374 |
+| 0.9 | 0.424 | 0.405 | 0.445 | 0.370 |
+| 1.0 | 0.422 | 0.405 | 0.442 | 0.367 |
+
+Pass/run split (offP, offRu, offO, defP, defRu, defO), nested: weights offP 44.5, offRu 39.7, defP 27.6, defRu 43.6.
+- dA +0.003 (pA 0.068), h1 / h2 +0.006 / −0.001; dB −0.006. Not adopted.
+- User: revisit (c) with era evidence near the TEST check.
+
+(b) per-side shrinkage (user chose to build): R/xepa.R option `xepa_side_shrink` ("fit" | "tot"; default off).
+- OFF × n/(n + K_off); DEF, sack and incd × n/(n + K_def). n = the team's weighted plays on that side.
+- K = mean noise variance per play / mean true variance, from odd/even in the other seasons: off 464, def 1155.
+- Implied DEF/OFF trust: 4 games 0.52, 8 games 0.59, 16 games 0.69.
+
+| version | dA | dB | weekly xepa 2–4 | weekly 13–17 | xepa_full 1–17 |
+|---|---|---|---|---|---|
+| tot | −0.0015 | 0.000 | −0.0166 | −0.0030 (p 0.989) | −0.0018 |
+| fit | −0.0005 | −0.0020 | −0.0138 | −0.0021 | −0.0029 |
+
+- In "fit" the weights become OFF 84, DEF 111.5: the fit restores ~0.78 at half-season n, against 0.59 implied by repeatability.
+- Rejected; xEPA keeps the fitted ratio.
+
+Trend check (user): per-season OLS on odd→even rows, bootstrap SE (MAD); WLS slope + permutation of years; Q heterogeneity; lag-1 r.
+- def/off: 0.85 → 0.59 by era; slope −0.19/decade (p 0.46); Q 12.5/14 (p 0.57); lag-1 −0.58. Per-season SE 0.38.
+- passD/passO 0.71 → 0.49 (p 0.39, hetero p 0.87).
+- defRu 48.9 → 33.8: slope p 0.60, but seasons differ beyond noise (hetero p 0.008); lag-1 +0.22.
+- offRu 47.0 → 32.4 (p 0.24, hetero p 0.08). offP 38.8 → 48.2 (p 0.33).
+- Conclusion: the era means are consistent with the passing-era story, but no trend is distinguishable from noise on DEV. The detectable slope is ~0.5/decade for def/off.
+- Revisit with VAL + TEST seasons using rolling multi-season windows, tested as "a recent-window weight predicts the next season better than an all-years weight".
+- incd coefficients are NA before air yards exist (pre-2006 seasons).
