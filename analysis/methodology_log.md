@@ -1494,3 +1494,52 @@ Coordinators pending the user's file.
 Decision (user, 2026-12-09): adopt the two-season prior.
 - Preseason rating = R/46 stage A with p_xepa (s−1), p2_tot (s−2), qbp; the weekly blend = stage B.
 - Replaces the per-bucket prior fit in R/37.
+
+### Quality-weighted roster and draft capital (2026-12-09, `R/48_player_model.R`)
+
+Player model (non-QB; value/game as R/25), one regression per group, LOSO.
+- Parts: track record (decayed past value/game × reliability), age (age, age² around 27), and draft
+  (Fitzgerald-Spielberger = OTC chart from nflverse nfldata, /3000, × experience year 1/2/3/4+, plus year main effects).
+- LOSO r: off fs 0.5861, stuart 0.586, log(pick) 0.586, no draft 0.5853; def 0.4859 / 0.486 / 0.486 / 0.4815.
+  The pick chart doesn't matter; draft adds little beyond the track record.
+- Development (value/game above an undrafted player in the same experience year, beyond track record):
+  - off, pick 1: yr1 +0.69, yr2 +0.40, yr3 +0.42, yr4+ +0.14
+  - def, pick 1: +0.44, +0.34, +0.11, +0.11
+  - So a high pick is expected to beat his track record through year 3.
+- Aging vs 27: def 24 +0.066, 30 −0.062, 33 −0.120; off flat.
+
+LEAK FOUND in nflverse weekly rosters (also weaker in week-1 depth charts).
+- Among week-1 PBP participants, week-1 ACT/INA status covers 96% of those still playing for the team in week 14+
+  vs ~20% of those who weren't. Statuses reflect later cuts/IR.
+- With that roster: talent +0.0278 [+0.0085, +0.0438] preseason; weeks 2–17 +0.037.
+  Including RES (partly undoes the leak): +0.001.
+- R/47's roster terms used the same roster; they showed nothing, so their conclusion stands.
+
+Honest roster = players credited in the team's first game, from PBP (7.7 offensive skill, 16.3 defensive per team).
+- Team talent (top 5 off / top 11 def predicted value/game), Δ vs two, preseason all games: +0.0030 [−0.0067, +0.0112].
+- Weeks 2–17: +0.0040 (p 0.17). Blended: +0.0008.
+- Partial r with this season's unit rating, given last season's: off 0.12, def 0.11 (leaky: 0.23 / 0.27).
+- Change vs last season's first-game roster: +0.002. Draft capital dc0..dc3 (FS): +0.002.
+  Coefficients per sd: dc0 −0.17, dc1 +0.62, dc2 −0.18, dc3 +0.31 (noisy).
+- Read: an honest quality-weighted roster adds ~nothing measurable on DEV. Not adopted.
+
+### Injury-adjusted last season and smooth fade (2026-12-09, `R/49_preseason_injury_fade.R`)
+
+Injury: for non-QB players with the team from game 1 of s−1 (PBP participation; no roster data), v = Σ value / (games + 8);
+missing value = Σ v × (missed − league-normal missed) / team games, by unit.
+- A no-credit game counts as missed: all such players 27.9% of games; key players (top 3 off / top 6 def by v) 19.8% / 11.8%.
+- Partial r with this season's rating given last season's: −0.005 to 0.084.
+- Δ vs two (preseason, all games): all −0.0015; returning-only −0.0023; one-weight all +0.0001; key −0.0026; key returning −0.0018.
+- Weeks 2–17: all ≤ 0. Week 1, one-weight all: +0.006 (p 0.055), alone. Not adopted.
+
+Smooth fade (stage B replacement): margin ~ pre + pre·h(n) + xepa + xepa·h(n) + qbv + qbc + home, h = K/(K + n),
+n = games played; K from {1, 2, 4, 8, 16} by inner LOSO (16 in 11/13 folds, 8 in 2).
+- 7 weights vs ~20 for the bucket fits. Full-data fit, K 16: preseason weight −0.33 + 1.22h, xEPA 2.32 − 1.94h.
+  - Preseason weight 0.89 at n 0, 0.70 at 3, 0.52 at 7, 0.37 at 12, 0.30 at 15.
+  - xEPA weight 0.49 at 1, 0.97 at 7, 1.31 at 15.
+- vs bucket blend: +0.0010 [−0.0033, +0.0050] overall; every bucket within ±0.002.
+- vs nfelo (2009–15): −0.030 overall (2–4 −0.061, 13–17 +0.010). vs spread: −0.026.
+- Recommendation: adopt (ties with a third of the weights, no week-8/9 cliff, the frame for sample-dependent inputs).
+
+Decision (user, 2026-12-09): adopt the smooth fade (R/49 smooth_fit, h = K/(K + n), K by inner LOSO, modal 16) as the weekly blend
+for the preseason rating. Injury-adjusted last season (PBP misses): not adopted.
