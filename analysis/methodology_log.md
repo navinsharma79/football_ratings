@@ -1589,3 +1589,26 @@ Terms added to two (preseason rating; weekly blend = smooth fade). Stage A coeff
   come with new OCs). The DC term has the expected sign (new DC: defense carries over ~0.8 vs 1.0) but adds nothing.
   new_oc (−1.4 pts) is the only positive, at p 0.16. No evidence for coordinator track record on 2003–15.
 - Recommendation: not adopted. Peak memory 2.76 GB.
+
+Follow-up (user, 2026-12-10): head coach alone (PFR source), and is new_oc a head-coach proxy?
+- Total carry-over slope: same HC 0.48 (n 307) vs new HC 0.37 (n 77): univariate, the same pattern as coordinators.
+
+| spec | terms (coef) | Δ preseason all games | Δ week 1 | Δ preseason 2–17 | Δ blend 1–17 |
+|---|---|---|---|---|---|
+| hc | new_hc −0.71 pts, new_hc × p_tot −0.03 | −0.0044 (p 0.99 worse) | −0.009 | −0.0034 | −0.0025 |
+| hc_new | new_hc −0.66 pts | −0.0020 | −0.005 | −0.0012 | −0.0014 |
+| oc | new_oc −1.41 pts | +0.0044 [−0.0034, +0.0118] (p 0.10) | +0.004 | +0.0046 (p 0.066) | +0.0012 |
+| oc_hc | new_oc −1.43, new_hc +0.06 | +0.0029 | +0.002 | +0.0030 | +0.0006 |
+
+- Head coach: no impact. The PFR source matches R/47's nflverse result (hc −0.0044 both). The extra regression the
+  univariate slope suggests is already in the two-season rating and qbp (interaction −0.03 ≈ 0). A new HC alone costs
+  ~0.7 pts but doesn't predict.
+- new_oc is not a head-coach proxy: with new_hc in the model it keeps −1.43 and new_hc goes to ~0. Teams that change OCs,
+  with or without a new HC, underperform last season's rating by ~1.4 pts per game. Weak (p 0.07–0.10, week-1 CI
+  ±0.03), one hypothesis among many tested on DEV: a VAL side-test candidate, not adopted.
+
+### VAL look #2: side-test candidates (2026-12-10; to be frozen with the model before VAL is loaded)
+
+Not part of the frozen model; each scored as a pre-declared addition to it, with its direction stated in advance.
+- new_oc (R/51): preseason term, predicted negative (DEV −1.41 pts per game). The user asked for this one.
+- Roster composite index (R/48), AGL (R/50), pass/run weight trend (R/45 notes): discussed, not yet confirmed by the user.

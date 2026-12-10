@@ -92,18 +92,21 @@ sl <- function(x, y) unname(coef(lm(y ~ x))[2])
 cat(sprintf("Unit carry-over slope (this season's unit rating on last season's): offense same OC %.2f (n %d) vs new OC %.2f (n %d); defense same DC %.2f (n %d) vs new DC %.2f (n %d)\n",
             with(yy[yy$new_oc == 0, ], sl(p_off, nxt_off)), sum(yy$new_oc == 0), with(yy[yy$new_oc == 1, ], sl(p_off, nxt_off)), sum(yy$new_oc == 1),
             with(yy[yy$new_dc == 0, ], sl(p_def, nxt_def)), sum(yy$new_dc == 0), with(yy[yy$new_dc == 1, ], sl(p_def, nxt_def)), sum(yy$new_dc == 1)))
-tr <- yy |> filter(trk_off != 0 | trk_def != 0)
+cat(sprintf("Total carry-over slope: same HC %.2f (n %d) vs new HC %.2f (n %d)\n", with(yy[yy$new_hc == 0, ], sl(p_tot, nxt_off + nxt_def)), sum(yy$new_hc == 0),
+            with(yy[yy$new_hc == 1, ], sl(p_tot, nxt_off + nxt_def)), sum(yy$new_hc == 1)))
 cat(sprintf("Track record: partial slope of this season's unit on (record − own), given own: offense %.2f (n %d), defense %.2f (n %d)\n",
             coef(lm(nxt_off ~ p_off + trk_off, yy))["trk_off"], sum(yy$trk_off != 0), coef(lm(nxt_def ~ p_def + trk_def, yy))["trk_def"], sum(yy$trk_def != 0)))
 
 # --- stage A / B (smooth fade) ----------------------------------------------------------------------------
 difF <- function(v) { h <- G |> select(season, team = home_team) |> left_join(FEAT, by = c("season", "team")); a <- G |> select(season, team = away_team) |> left_join(FEAT, by = c("season", "team"))
   coalesce(h[[v]], 0) - coalesce(a[[v]], 0) }
-FV <- c("new_oc", "new_dc", "oc_x", "dc_x", "hc_x", "trk_off", "trk_def")
+FV <- c("new_oc", "new_dc", "new_hc", "oc_x", "dc_x", "hc_x", "trk_off", "trk_def")
 for (v in FV) G[[paste0("f_", v)]] <- difF(v)
 B2 <- c("p_xepa", "p2_tot", "qbp")
 SPECS <- list(base = B2, reg = c(B2, "f_oc_x", "f_dc_x"), new = c(B2, "f_new_oc", "f_new_dc"), trk = c(B2, "f_trk_off", "f_trk_def"),
-              staff = c(B2, "f_oc_x", "f_dc_x", "f_hc_x"))
+              staff = c(B2, "f_oc_x", "f_dc_x", "f_hc_x"),
+              # follow-up (user, 2026-12-10): head coach alone (PFR), and is new_oc a head-coach proxy?
+              hc = c(B2, "f_new_hc", "f_hc_x"), hc_new = c(B2, "f_new_hc"), oc = c(B2, "f_new_oc"), oc_hc = c(B2, "f_new_oc", "f_new_hc"))
 stopifnot(!any(c(names(SPECS), paste0("pre_", names(SPECS))) %in% names(G)))
 FA <- map(SPECS, stageA)
 cli::cli_h2("Stage A coefficients, all seasons")
