@@ -1649,3 +1649,6 @@ seasons that include these, so its DEV numbers are flattered.
 - Read: about two-thirds of the weeks 2–4 gap and all of the week-1 gap is nfelo's preseason rating, and what makes it
   better than ours is offseason (market) information, not a better carryover. Our in-season updating is as good as
   nfelo's. Under the no-market rule this part of the gap is not closable on DEV evidence; no non-market lever found.
+
+Decision (user, 2026-12-10): keep the no-market rule; the early-season gap to nfelo is accepted for now. Long-term goal:
+a non-market preseason model that approaches the market's preseason accuracy.
