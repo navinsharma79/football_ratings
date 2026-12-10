@@ -1564,3 +1564,28 @@ Evidence, targets 2008–15 (256 team-seasons):
 - PBP key-player measure: r 0.27 with AGL; −0.0008 preseason, 0.000 blended.
 - Read: AGL is a valid injury measure (current-season AGL hurts 1.6 pts per sd) and beats our PBP measure. But last season's
   injuries carry no bounce-back beyond what the rating's regression already gives. Only week 1 gains, on 8 seasons. Not adopted.
+
+### Coordinator changes (2026-12-10, `R/51_coordinators.R`)
+
+Data: the user's PFR scrape (gitignored data/external/coaching, built by `R/ext_coaching.R`; 670 team-seasons 2000–2020,
+read only through 2015). Week-1 OC / DC by PFR id. New = the week-1 coordinator is not among those PFR lists for the
+franchise in s−1. Six DEV rows list no OC or DC (HC calling plays, e.g. Parcells, Belichick): counted as no change.
+- 2003–15: new OC 36.7%, new DC 33.9%, new HC 20.2%. With a new HC: new OC 91%, new DC 82%; without: 23%, 22%.
+- Unit carry-over slope (this season's unit rating on last season's): offense 0.48 same OC vs 0.35 new OC;
+  defense 0.33 same DC vs 0.20 new DC. The direction fits the theory, but univariate (no QB term).
+- New coordinators with a record (same job elsewhere in s−3..s−1): OC 51 of 143, DC 50 of 138.
+  Partial slope of the unit on (record − own rating): offense 0.00 (n 43), defense 0.21 (n 46).
+
+Terms added to two (preseason rating; weekly blend = smooth fade). Stage A coefficients, Δ vs two:
+
+| spec | terms (coef) | Δ preseason all games | Δ week 1 | Δ blend 1–17 |
+|---|---|---|---|---|
+| reg | new_oc × p_off +0.13, new_dc × p_def −0.24 | −0.0006 | −0.001 | −0.0005 |
+| new | new_oc −1.45, new_dc +0.22 (pts) | +0.0036 [−0.0042, +0.0111] | +0.006 | +0.0011 |
+| trk | (record − own) off −0.09, def +0.05 | −0.0024 (p 0.99 worse) | −0.001 | −0.0009 |
+| staff | reg + new_hc × p_tot (PFR) | −0.0051 (p 0.995 worse) | −0.008 | −0.0025 |
+
+- Read: in the game model the offense extra regression vanishes (its sign flips; qbp already prices the QB changes that
+  come with new OCs). The DC term has the expected sign (new DC: defense carries over ~0.8 vs 1.0) but adds nothing.
+  new_oc (−1.4 pts) is the only positive, at p 0.16. No evidence for coordinator track record on 2003–15.
+- Recommendation: not adopted. Peak memory 2.76 GB.
