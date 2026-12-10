@@ -1611,4 +1611,41 @@ Follow-up (user, 2026-12-10): head coach alone (PFR source), and is new_oc a hea
 
 Not part of the frozen model; each scored as a pre-declared addition to it, with its direction stated in advance.
 - new_oc (R/51): preseason term, predicted negative (DEV −1.41 pts per game). The user asked for this one.
-- Roster composite index (R/48), AGL (R/50), pass/run weight trend (R/45 notes): discussed, not yet confirmed by the user.
+- Roster composite index (R/48), AGL (R/50), pass/run weight trend (R/45 notes): on hold as side tests (user, 2026-12-10).
+
+### Market diagnostic: where nfelo's early-season lead comes from (2026-12-10, `R/52_market_diagnostic.R`)
+
+Diagnostic only: nfelo values are never model inputs (no market inputs, user 2026-12-09). DEV 2009–15, 1,792 games.
+nfelo's preseason team rating = its week-1 starting Elo (Elo/25 ≈ points). Variants keep our in-season terms
+(xEPA, qbv, qbc) and the smooth fade; only the preseason rating changes. Caveat: nfelo's parameters were tuned on
+seasons that include these, so its DEV numbers are flattered.
+
+| method | wk 1 | 2–4 | 5–8 | 9–12 | 13–17 | 1–17 |
+|---|---|---|---|---|---|---|
+| ours (base: two-season prior + smooth fade) | 0.276 | 0.371 | 0.401 | 0.408 | 0.466 | 0.384 |
+| prior swap: nfelo week-1 Elo + our in-season (nf) | 0.364 | 0.415 | 0.404 | 0.407 | 0.463 | 0.411 |
+| prior swap + qbp (nf_qb) | 0.315 | 0.408 | 0.419 | 0.410 | 0.463 | 0.403 |
+| both priors (both) | 0.305 | 0.401 | 0.415 | 0.410 | 0.464 | 0.399 |
+| both + nfelo in-season Elo movement | – | 0.397 | 0.412 | 0.410 | 0.462 | – |
+| nfelo_live | 0.361 | 0.439 | 0.430 | 0.405 | 0.461 | 0.419 |
+| closing spread | 0.386 | 0.421 | 0.407 | 0.416 | 0.462 | 0.418 |
+
+- Week 1: nfelo's preseason rating alone (0.364) equals nfelo_live (0.361). The whole week-1 gap is the prior.
+- Weeks 2–4 (gap 0.068): the prior swap closes 65% (nf +0.044 [+0.005, +0.083]); 54% with qbp, 44% adding both priors.
+  - In both, nfelo's prior takes the weight: nf_pre 1.03, p_xepa 0.27 (vs 1.08 alone).
+- In-season updating: nfelo's Elo movement since week 1 adds nothing to our blend (2–4 −0.003, 5–8 −0.004).
+  - Encompassing (per sd): our blend's weight next to nfelo is −0.4 to −0.5 in weeks 1–4, 1.1 in 5–8, equal in 9–12,
+    3.8 vs 3.8 in 13–17.
+- Splitting nfelo's prior (2010–15, needs s−1 rows): nfelo's end-of-last-season Elo (its own carryover, no offseason
+  information) + qbp vs ours, weeks 2–4 +0.017 (p 0.15); added to ours +0.001.
+  - Fitted together, the week-1 rating takes all the weight (end-of-season Elo −0.06, week-1 Elo 1.35).
+  - What nfelo knows beyond its own carryover is offseason information: market win totals, plus its QB adjustment
+    (qbp is in our model too).
+- Game-level terms (nfelo_live = Elo + home-field term hfa_mod (contains bye, division, surface, time zone) + QB term):
+  - Raw Elo 2–4 0.418 ≈ nf 0.415: once the prior is nfelo's, our in-season ratings match nfelo's Elo.
+  - hfa_mod added to ours: 2–4 +0.012 (p 0.21), 5–8 +0.007, week 1 −0.040, all −0.004. Not reliable.
+  - QB term: helps raw Elo late (13–17 +0.042: Elo has no QB model), nothing for ours.
+  - The last ~0.024 (nfelo_live vs nf, 2–4) is not located; within noise and nfelo's in-sample tuning.
+- Read: about two-thirds of the weeks 2–4 gap and all of the week-1 gap is nfelo's preseason rating, and what makes it
+  better than ours is offseason (market) information, not a better carryover. Our in-season updating is as good as
+  nfelo's. Under the no-market rule this part of the gap is not closable on DEV evidence; no non-market lever found.
