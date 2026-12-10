@@ -87,12 +87,13 @@ cat("Partial r with this season's rating given last season's:", paste(grep("^inj
 difI <- function(v) { h <- G |> select(season, team = home_team) |> left_join(INJ, by = c("season", "team")); a <- G |> select(season, team = away_team) |> left_join(INJ, by = c("season", "team"))
   coalesce(h[[v]], 0) - coalesce(a[[v]], 0) }
 for (v in grep("^inj_", names(INJ), value = TRUE)) G[[v]] <- difI(v)
-G$inj_all <- G$inj_all_off + G$inj_all_def; G$inj_ret <- G$inj_ret_off + G$inj_ret_def
-G$inj_key <- G$inj_key_off + G$inj_key_def; G$inj_keyret <- G$inj_keyret_off + G$inj_keyret_def
+G$inj1_all <- G$inj_all_off + G$inj_all_def; G$inj1_ret <- G$inj_ret_off + G$inj_ret_def        # one-weight sums (names distinct from spec names)
+G$inj1_key <- G$inj_key_off + G$inj_key_def; G$inj1_keyret <- G$inj_keyret_off + G$inj_keyret_def
 B2 <- c("p_xepa", "p2_tot", "qbp")
 SPECS <- list(base = B2, inj_all = c(B2, "inj_all_off", "inj_all_def"), inj_ret = c(B2, "inj_ret_off", "inj_ret_def"),
-              inj_all_1w = c(B2, "inj_all"), inj_ret_1w = c(B2, "inj_ret"),
-              inj_key = c(B2, "inj_key_off", "inj_key_def"), inj_key_1w = c(B2, "inj_key"), inj_keyret_1w = c(B2, "inj_keyret"))
+              inj_all_1w = c(B2, "inj1_all"), inj_ret_1w = c(B2, "inj1_ret"),
+              inj_key = c(B2, "inj_key_off", "inj_key_def"), inj_key_1w = c(B2, "inj1_key"), inj_keyret_1w = c(B2, "inj1_keyret"))
+stopifnot(!any(names(SPECS) %in% names(G)))           # spec outputs must not overwrite features
 FA <- map(SPECS, stageA)
 cli::cli_h2("Stage A coefficients (points per sd of missing value)")
 for (n in names(FA)) cat(sprintf("%-11s %s\n", n, paste(names(FA[[n]]$coef), FA[[n]]$coef, sep = "=", collapse = " ")))

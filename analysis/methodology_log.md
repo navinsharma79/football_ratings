@@ -1543,3 +1543,24 @@ n = games played; K from {1, 2, 4, 8, 16} by inner LOSO (16 in 11/13 folds, 8 in
 
 Decision (user, 2026-12-09): adopt the smooth fade (R/49 smooth_fit, h = K/(K + n), K by inner LOSO, modal 16) as the weekly blend
 for the preseason rating. Injury-adjusted last season (PBP misses): not adopted.
+
+### Prior-year injuries: Adjusted Games Lost (2026-12-09, `R/50_agl.R`)
+
+Data: FO's annual AGL articles via the Wayback Machine (gitignored data/external/agl; team totals 2007–2015).
+- 2007 = 2008 AGL − the article's difference column. 2013 appears in two articles (r 0.98) and is averaged.
+- R/49 fix: its one-weight feature names collided with spec names, so the saved parquet held blended predictions in
+  inj_all / inj_key. R/49's own results were unaffected (stage A ran first); renamed inj1_*, guard added.
+
+How the model handles last year's injuries (no explicit term): s−1 rating weight ~1 plus s−2 at 0.33 (dilutes a
+one-year dip); qbp explicitly prices QB injuries (baseline = the QB play actually received in s−1).
+
+Evidence, targets 2008–15 (256 team-seasons):
+- AGL year to year r 0.358.
+- Residual vs the preseason forecast: r with AGL(s−1) −0.073 (−0.40 pts per sd); with AGL(s) −0.291 (−1.60 pts per sd, sanity OK).
+- r(AGL(s−1), last season's rating) −0.249.
+- Residual by AGL(s−1) quartile, healthiest → most injured: −0.07, +1.20, −0.75, −0.39. No bounce-back.
+- As a preseason term: AGL(s−1) coefficient −0.43 pts per sd (negative: injury persistence outweighs bounce-back).
+  - Preseason all games +0.0039 (p 0.064); week 1 +0.0197 [+0.0003, +0.0421]; weeks 2–17 0.000; blend +0.0026 (p 0.11).
+- PBP key-player measure: r 0.27 with AGL; −0.0008 preseason, 0.000 blended.
+- Read: AGL is a valid injury measure (current-season AGL hurts 1.6 pts per sd) and beats our PBP measure. But last season's
+  injuries carry no bounce-back beyond what the rating's regression already gives. Only week 1 gains, on 8 seasons. Not adopted.

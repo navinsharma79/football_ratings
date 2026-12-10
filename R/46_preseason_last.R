@@ -24,7 +24,8 @@
 # Scored on 2003-15 (s−2 needs 2001).
 # Output: data/processed/preseason_last_dev.parquet
 # Library use: options(preseason_lib = TRUE) gives G (with p_off, p_def,
-# p_tot, p2_tot, pl_tot), PRI, stageA(), stageB() without running the tests.
+# p_tot, p2_tot, pl_tot, n), PRI, stageA(), stageB(), stageB_smooth() (the adopted
+# blend) without running the tests.
 # =============================================================================
 
 options(weekly_lib = TRUE)
@@ -77,6 +78,24 @@ stageB <- function(pre) {                               # weekly blend: in-seaso
       pred[te] <- as.matrix(G[te, Xb, drop = FALSE]) %*% cf[Xb] } }
   pred
 }
+# adopted blend (user, 2026-12-09; tested in R/49): one model over weeks 1-17,
+#   margin ~ pre + pre·h(n) + xepa + xepa·h(n) + qbv + qbc + home, h = K/(K + n),
+#   n = games played before this one, K by inner LOSO over the other seasons
+gp_ <- bind_rows(G |> transmute(game_id, season, week, team = home_team), G |> transmute(game_id, season, week, team = away_team)) |>
+  group_by(season, team) |> arrange(week, .by_group = TRUE) |> mutate(n = row_number() - 1) |> ungroup()
+G$n <- (gp_$n[match(paste(G$game_id, G$home_team), paste(gp_$game_id, gp_$team))] + gp_$n[match(paste(G$game_id, G$away_team), paste(gp_$game_id, gp_$team))]) / 2
+FADE_KS <- c(1, 2, 4, 8, 16)
+stageB_smooth <- function(pre, D = G, seas = SEAS) {
+  X_of <- function(K) { h <- K / (K + D$n); cbind(pre = pre, pre_h = pre * h, xepa = D$xepa, xepa_h = D$xepa * h, qbv = D$qbv, qbc = D$qbc, home = D$home) }
+  pred <- numeric(nrow(D))
+  for (s in seas) { tr <- D$season != s
+    inner <- map_dbl(FADE_KS, function(K) { X <- X_of(K); mean(map_dbl(setdiff(seas, s), function(i) {
+      a <- tr & D$season != i; b <- D$season == i; cf <- lm.fit(X[a, ], D$margin[a])$coefficients; cor(X[b, ] %*% cf, D$margin[b]) })) })
+    X <- X_of(FADE_KS[which.max(inner)]); cf <- lm.fit(X[tr, ], D$margin[tr])$coefficients; te <- D$season == s
+    pred[te] <- X[te, colnames(X) != "home"] %*% cf[colnames(X) != "home"] }
+  pred
+}
+
 if (!isTRUE(getOption("preseason_lib"))) {
 SPECS <- list(base = c("p_xepa", "qbp"), side = c("p_off", "p_def", "qbp"), two = c("p_xepa", "p2_tot", "qbp"),
               late = c("p_xepa", "pl_tot", "qbp"), all = c("p_off", "p_def", "p2_tot", "pl_tot", "qbp"))
