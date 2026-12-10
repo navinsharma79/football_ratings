@@ -1765,3 +1765,60 @@ above from s−2..s−1 (known before the season); new roster = players credited
 - Read: RB stats are not useful for valuing backs individually; WR/TE per-target stats carry a portable signal and
   suggest a small team effect, on 6 seasons only. A candidate for the non-QB player term in the game predictor
   (product 2), not for team xEPA.
+
+### 5. WR/TE value on 2003–15: recovered target ids (`R/58_target_backfill.R`, `R/59_wr_value.R`)
+
+User, 2026-12-10: "keep going". Follow-up on the one lead from test 4.
+
+**Target ids for 2003–08 (R/58).** nflverse gives incomplete passes a receiver id in only ~1% of 2003–08 plays. The
+play description names the intended receiver ("pass incomplete short left to 81-T.Owens"). Parse the name, then look
+it up among the team-season's receivers and rushers that nflverse does identify (unique matches only; fallback for
+spelling differences such as "A.Randle" / "A.Randle El"). Raw DEV files only (2001–15).
+- Agreement where nflverse has the id: 0.9998 (216k plays; incompletions 0.9995).
+- 2003–08 incompletions recovered: 87.7% (about 5% are throwaways with no receiver; 2009+ nflverse coverage is ~97%).
+  Wrote target_backfill_dev.parquet (35,889 plays).
+
+**WR/TE stats, 2001–15 (R/59).**
+- Split-half r: EPA/target 0.28 (K 128), success rate 0.32 (K 107), catch over expected 0.21 (K 186).
+  2003–08 backfilled 0.31 vs 2009–15 0.27, so the recovered seasons behave like the others.
+- Year to year, stayed / moved: EPA/target 0.27 / 0.07 (191 movers), success 0.36 / 0.07, catch over expected 0.30 / 0.08.
+  Less portable than the 2009–15 sample suggested (0.15).
+
+**Team offense ~ last season + change in WR/TE quality** (opp-adjusted EPA/play, honest first-game roster):
+
+| sample | team-seasons | coef per sd | t | LOSO Δr |
+|---|---|---|---|---|
+| 2003–15 | 416 | +0.0091 | 2.64 | +0.011 |
+| 2003–08 (new seasons) | 192 | +0.0101 | 1.97 | +0.009 |
+| 2010–15 (R/56) | 192 | +0.0099 | 1.92 | +0.017 |
+| RB change, with WR | 416 | +0.0027 | 0.80 | – |
+| new roster quality (level), with old roster | 416 | +0.0207 / −0.0008 | 3.32 / −0.11 | +0.030 |
+
+- The new seasons replicate the 2010–15 estimate. The level of the new roster's quality matters; the old roster adds
+  nothing beyond last season's offense, which already contains it.
+
+**As a preseason term** (stage A on the adopted two-season base p_xepa + p2_tot + qbp; d_wr = home − away change, per sd;
+weight +0.40 pts per sd). DEV 2003–15, 3,328 games:
+
+| | 1 | 2–4 | 5–8 | 1–17 |
+|---|---|---|---|---|
+| preseason rating, Δr | +0.0217 [0.000, +0.044] (p 0.025) | −0.0011 | +0.0051 | +0.0043 (p 0.075) |
+| through the smooth fade, Δr | +0.0217 | −0.0039 | +0.0014 | +0.0037 (p 0.063) |
+| RB change instead | −0.0024 | 0.0000 | −0.0012 | −0.0011 (p 0.99 worse) |
+
+Leak check: the roster comes from the receivers targeted in the team's first game, which is the game week 1 scores, and
+who gets a target depends on that game's script. Δr of the preseason rating by week (90% season bootstrap):
+
+| roster from | wk 1 | wk 2 | wk 3 | wk 4–17 |
+|---|---|---|---|---|
+| game 1 | +0.022 [+0.011, +0.034] | +0.013 [+0.004, +0.023] | −0.014 [−0.023, −0.005] | +0.000 |
+| game 2 | +0.010 [+0.002, +0.019] | +0.006 [−0.002, +0.013] | −0.003 | −0.001 |
+| game 1, receivers without s−1 targets dropped | +0.022 | +0.013 | −0.014 | +0.000 |
+| level, game 1 | +0.015 | +0.013 | −0.023 | +0.002 |
+
+- No leak signature: a game-2 roster does not inflate week 2, and dropping unknown receivers (whose presence depends
+  most on the script) changes nothing. The game-1 roster is simply the better week-1 roster (r 0.90 with game 2).
+- The gain is confined to weeks 1–2. Week 3 is negative and weeks 4+ are zero, so the season total is small (+0.004).
+- Read: real but small. Receiver turnover is worth ~0.4 pts per sd at the start of the season and is absorbed by xEPA
+  within two games. Not adopted (user's call). A candidate for the VAL #2 side-test list next to new_oc, and for
+  product 2's skill-player term. RB: nothing.
