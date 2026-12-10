@@ -1652,3 +1652,116 @@ seasons that include these, so its DEV numbers are flattered.
 
 Decision (user, 2026-12-10): keep the no-market rule; the early-season gap to nfelo is accepted for now. Long-term goal:
 a non-market preseason model that approaches the market's preseason accuracy.
+
+## Overnight xEPA tests (2026-12-10; user: build options 1–3 and test RB/WR stats, then review)
+
+All DEV, nothing adopted. Logs in data/processed/logs/5[3-7]_*.log.
+
+### 1. Sample-dependent inputs in the smooth fade (`R/53_xepa_sample.R`)
+
+Features from the plays before week w (as R/35), game differences; each enters as F + F·h(n) next to the adopted
+model (two-season preseason rating, xEPA, qbv, qbc), K by inner LOSO (16 in most folds). Recomputed xEPA vs stored: r 1.0000.
+- sr: opp-adjusted success rate, net. blow: xEPA with wp < 10% / > 90% plays at weight 0.5, minus xEPA.
+  close: xEPA with wp 25–75% at 1 and the rest at 0.5, minus xEPA. drive: xEPA per drive (each drive weight 1), net.
+  cpoe: opp-adjusted CPOE, net (2006–15).
+- r with xEPA (game differences): sr 0.72, drive 0.93, cpoe 0.56, blow −0.12, close −0.22.
+
+| variant | 2–4 | 5–8 | 9–12 | 13–17 | 1–17 |
+|---|---|---|---|---|---|
+| base (adopted) | 0.354 | 0.400 | 0.406 | 0.464 | 0.387 |
+| + sr | +0.0011 [−0.012, +0.014] | +0.0007 | −0.0024 | −0.0010 | −0.0003 |
+| + blow | −0.0040 | +0.0015 | −0.0013 | −0.0015 | −0.0011 |
+| + close | −0.0043 (p 0.98 worse) | +0.0005 | −0.0007 | −0.0006 | −0.0010 |
+| + drive | −0.0025 | −0.0014 | −0.0009 | −0.0011 | −0.0012 (p 1.00 worse) |
+| all four | −0.0077 | +0.0007 | −0.0055 | −0.0043 | −0.0034 |
+| + cpoe (2006–15, vs its base 0.393) | +0.0003 | −0.0014 | −0.0012 | −0.0006 | −0.0006 |
+
+- Fitted weights by games played (full fit, K 16) have the theorized shape for sr: 22.3 per unit at n = 1, 9.2 at 7,
+  ~0 by 15 (sd of sr differences 0.059, so ~1.3 pts per sd early). CPOE likewise 8.8 → −4.4. Neither adds out of sample.
+- blow and close get negative early weights: early blowout plays carry signal, the opposite of the down-weighting theory.
+- Read: the smooth fade with xEPA already uses the early sample about as well as these inputs can. Peak memory 2.86 GB.
+
+### 2. Stacking play-level ideas, top k inside LOSO (`R/54_stack_ideas.R`)
+
+Pool: 665 variants of 67 ideas from the registry (R/_hyp_play.R) that compose as play transforms on all DEV seasons, plain
+EPA base (user, 2026-12-07). Per fold: best variant per idea by training Δ, top k composed (values chained, weights and
+def scales multiplied). Plain view A 0.4040; canonical xEPA 0.4243 (+0.0202 [0.000, +0.043], p 0.025).
+
+| k | Δ vs plain | Δ vs xEPA | view B Δ vs plain |
+|---|---|---|---|
+| 1 | +0.0011 | −0.019 | +0.007 |
+| 3 | −0.0049 | −0.025 | +0.006 |
+| 5 | −0.0154 | −0.036 | +0.015 |
+| 10 | −0.0502 [−0.082, −0.019] | −0.070 | +0.002 |
+
+- Picked in all 15 folds: havoc def ×0.5, close-game offense ×1.5, disaster plays def ×0.5, third down def ×0.5;
+  INT def ×0.5 13, def scale 0.7 in 12. Most top ideas are "trust defense less" in different masks; multiplying them
+  over-discounts defense. In-sample the best single idea is +0.010 (havoc def ×0.5).
+- Read: the top-k stack loses. Follow-up: greedy forward selection (R/57), below.
+
+#### 2b. Greedy forward selection inside LOSO (`R/57_stack_greedy.R`)
+
+Same pool. Per fold: add, one at a time, the variant (from an idea not yet in the stack) that most raises mean training r
+of the composed stack; up to 5 steps, stop if nothing improves. Held-out season scored after each step. 124 min, 1.8 GB.
+
+| steps | view A r | Δ vs plain | Δ vs xEPA | view B Δ vs plain |
+|---|---|---|---|---|
+| 1 | 0.405 | +0.0011 [−0.007, +0.011] | −0.019 | +0.007 (p 0.10) |
+| 2 | 0.397 | −0.0069 | −0.027 | +0.001 |
+| 3 | 0.387 | −0.0167 (p 0.98 worse) | −0.037 | −0.003 |
+| 4 | 0.379 | −0.0251 | −0.045 | −0.003 |
+| 5 | 0.373 | −0.0308 [−0.049, −0.014] | −0.051 | −0.002 |
+
+- Every fold took all 5 steps (training r kept rising, mean gain per step 0.003–0.010), but each added idea lowers
+  the held-out r: the training gains are fold-specific noise.
+- Most picked: havoc def ×0.5 and short-yardage runs ×2 (10 folds each), close-game offense ×1.5 (9), incompletions
+  weight 2 (7), early season weight 0.5 and no-huddle value 0 (6). The stacks differ from fold to fold after step 1.
+- Read: neither top-k nor greedy stacking of play-level ideas beats plain EPA beyond one idea, and none comes near the
+  canonical xEPA columns (+0.020). Stacking play transforms is closed.
+
+### 3. CPOE and YAC over expected as xEPA columns (`R/55_cpoe_columns.R`, 2006–15)
+
+Columns as sack / incd (per-play contributions through the FE solve, ridge, λ nested); everything refit on 2006–15.
+- Split-half r: OFF 0.52, cpoe_off 0.41, DEF 0.31, yac_def 0.22, yac_off 0.20, cpoe_def 0.17. r(cpoe_off, OFF) 0.70.
+- Base refit on 2006–15: view A 0.4361.
+- Δ view A: cpoe_off −0.0036 (p 0.94 worse), cpoe −0.0035, yac −0.0041 [−0.007, −0.001], all −0.0049. View B ±0.001.
+- Weights (median): cpoe_off +10.4, cpoe_def −5.4, yac_off −5.2 (EPA over-credits YAC, as the theory says), yac_def +0.5;
+  λ often 10⁴ (shrunk to 0).
+- Read: the signs follow the theory, but accuracy and YAC luck are already priced in by OFF (r 0.70) and the existing
+  columns; nothing gained out of sample.
+
+### 4. RB and WR/TE stats for valuing players (`R/56_skill_players.R`)
+
+Data: carries and completions have player ids in every DEV season; incomplete targets only in 2001–02 and 2009–15, so
+per-target stats use 2009–15; catch over expected (cox = complete − cp) and YAC over expected need air yards (2006+).
+EPA per opportunity minus the defense's season mean. Positions from nflverse players (RB/FB; WR/TE).
+
+Split-half (odd vs even weeks), K = opportunities at which signal = noise:
+
+| stat | players | opps per half | r | K |
+|---|---|---|---|---|
+| RB EPA/carry | 705 | 101 | 0.26 | 290 |
+| RB success rate | 705 | 101 | 0.25 | 310 |
+| RB EPA/carry vs teammates | 705 | 101 | 0.49 | 105 |
+| WR/TE EPA/target | 736 | 49 | 0.27 | 131 |
+| WR/TE catch over expected | 733 | 49 | 0.23 | 166 |
+| WR/TE aDOT (role) | 735 | 49 | 0.75 | 16 |
+| WR/TE EPA/target vs teammates | 736 | 49 | 0.20 | 191 |
+| WR/TE YAC over expected per catch | 923 | 29 | 0.25 | 86 |
+
+Year to year (consecutive seasons; RB 80+ carries, WR/TE 40+ targets / 25+ catches), r stayed / moved teams:
+- RB EPA/carry 0.22 / 0.01 (64 movers); success 0.32 / −0.05; explosive rate 0.28 / −0.01; stuff rate 0.21 / 0.15;
+  vs teammates 0.10 / −0.06.
+- WR/TE EPA/target 0.33 / 0.15 (86 movers); success 0.40 / 0.12; catch over expected 0.33 / 0.15; YAC over expected
+  0.28 / 0.20 (107 movers); aDOT 0.76 / 0.60.
+- RB numbers do not travel with the player (team, line and scheme); WR/TE numbers partly do (~0.15 vs ~0.33).
+- RB vs teammates repeats within a season (0.49) but not into the next (0.10).
+
+Team level: team offense EPA/play in s (opp-adjusted) ~ s−1 + change in skill-player quality. Quality = values shrunk with K
+above from s−2..s−1 (known before the season); new roster = players credited in the team's first game (honest roster).
+- RB (2003–15, 416 team-seasons): +0.0027 EPA/play per sd (t 0.8), LOSO Δr −0.001.
+- WR/TE (2010–15, 192): +0.0101 per sd (t 2.0), LOSO Δr +0.018. With both: WR +0.0102 (t 2.0), RB +0.0055 (t 1.1).
+- sd of offense EPA/play 0.078, so a 1-sd WR change ≈ 0.13 sd of offense (~0.6 pts/game at 65 plays).
+- Read: RB stats are not useful for valuing backs individually; WR/TE per-target stats carry a portable signal and
+  suggest a small team effect, on 6 seasons only. A candidate for the non-QB player term in the game predictor
+  (product 2), not for team xEPA.
