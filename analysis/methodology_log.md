@@ -1611,6 +1611,10 @@ Follow-up (user, 2026-12-10): head coach alone (PFR source), and is new_oc a hea
 
 Not part of the frozen model; each scored as a pre-declared addition to it, with its direction stated in advance.
 - new_oc (R/51): preseason term, predicted negative (DEV −1.41 pts per game). The user asked for this one.
+- d_wr (R/59): change in WR/TE quality (new first-game receivers vs last season's, values shrunk with K 128) as a
+  preseason term on the two-season base, predicted positive (DEV +0.40 pts per sd; gain in weeks 1–2, none from week 3).
+  Scored in week 1, weeks 1–2 and the full season through the smooth fade. Needs R/58's description parse run on the VAL
+  seasons only if their incomplete passes lack receiver ids (check coverage first). Added by the user, 2026-12-10.
 - Roster composite index (R/48), AGL (R/50), pass/run weight trend (R/45 notes): on hold as side tests (user, 2026-12-10).
 
 ### Market diagnostic: where nfelo's early-season lead comes from (2026-12-10, `R/52_market_diagnostic.R`)
