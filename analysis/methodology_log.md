@@ -1868,3 +1868,82 @@ Code facts confirmed while answering:
 12. Per-stadium home field (stadium lifetime, LOSO), dome/weather in play values and game prediction.
 13. Completion control by field zone (offense/defense/QB variance shares) → incd depth curve; NGS later.
 14. Preseason algorithm: explore in code.
+
+## Week-17 filter: games with nothing to play for (2026-12-11, `R/61`–`R/63`; backlog item 6)
+
+**Flag (R/61, pre-game information only).** nflseedR with the full NFL tiebreakers and the 2002–19 format (6 seeds, 2 byes).
+Results are fixed through week w−1 and the rest of the season is simulated 2,000 times. A team is "locked in" entering week w
+if it is a playoff team whose seed is the same in every simulation. Entering weeks 15/16/17, 2003–15: 2 / 7 / 42 team-games,
+49 games in all. 2001 is skipped (old division alignment). No team was locked in 2002–03.
+
+**Do they rest? (R/62 QB, R/63 regulars.)** The QB is the team's leader in dropbacks so far. Regulars are RB1 and the top 3
+targets so far, plus the 11 defenders with the most defensive plays so far; "played" means at least one involvement in the
+play-by-play. Week 17:
+
+| | team-games | QB share (median) | QB < half | offense regulars played (of 5) | all 5 | defense (of 11) | ≤ 8 of 11 | usage Δ off / def |
+|---|---|---|---|---|---|---|---|---|
+| weeks 4–14 (baseline) | 4,160 | 1.00 | 0.23 | 4.41 | 0.56 | 9.53 | 0.17 | −0.06 / −0.06 |
+| still playing for something | 168 | 1.00 | 0.16 | 4.41 | 0.55 | 9.32 | 0.19 | −0.06 / −0.06 |
+| eliminated | 206 | 0.97 | 0.39 | 3.83 | 0.26 | 8.94 | 0.33 | −0.09 / −0.07 |
+| locked in | 42 | 0.43 | 0.57 | 3.36 | 0.24 | 7.60 | 0.57 | −0.29 / −0.26 |
+
+- Locked-in teams mostly rest, but not all of them: 2007 NE, 2012 ATL and 2012 IND played their starters.
+- Results, from the locked team's side (51 team-games): −5.09 pts vs our prediction (se 2.20); +1.22 vs the spread (se 1.92).
+  With the QB under half: −8.33 vs ours and −0.54 vs the spread (n 27). With the QB playing: −1.44 vs ours (n 24).
+  The market prices rest and we don't.
+- Eliminated teams: fewer regulars (injuries and young players), −0.55 vs ours in week 17. They are a third of late games,
+  so dropping them would cost a lot of sample for a small effect.
+
+**Scores with the 49 games removed** (same game set for every method):
+
+| | 13–17 all | 13–17 flagged out | 1–17 all | 1–17 flagged out |
+|---|---|---|---|---|
+| ours 2003–15 | 0.464 | 0.483 | 0.387 | 0.390 |
+| spread 2003–15 | 0.463 | 0.466 | 0.412 | 0.413 |
+| ours 2009–15 | 0.470 | 0.478 | 0.389 | 0.391 |
+| nfelo 2009–15 | 0.461 | 0.468 | 0.419 | 0.421 |
+
+Read: the flag finds real rest games, and they are part of our late-season gap to the spread. Not adopted. Open choices for
+the user: which games to drop (pre-game lock vs lock + rested); drop from scoring only, or also from the s−1 ratings and the
+fits; or a live week-17 term instead of dropping. VAL/TEST need the 2020+ format (7 seeds, 1 bye, week 18).
+
+**User decision (2026-12-11): use in-game evidence.** Teams announce rest before kickoff; we lack the record, so in-game
+evidence stands in for it. Rest games don't measure team strength: leave them out, don't predict them.
+
+**Rest filter (R/64).** A team-game in weeks 15–17 of a team that had clinched a playoff spot is a rest game if starters sat
+while the game was close (|score| ≤ 14 at the snap, so blowout pulls don't count):
+- QB: the reference starter took < half of the close dropbacks AND started the team's next game (rules out injury and
+  benching). Reference = the starter of the team's last game before week 15.
+- Regulars (seed-locked teams only): close-state usage share of RB1 + top-3 targets down ≥ 0.45, or of the top-11
+  defenders down ≥ 0.30, vs earlier games.
+
+Each sign's rate in ordinary weeks 4–14: QB 1.5%, offense 1.9%, defense 1.2%. Any sign: 4.5% ordinary vs 55% for locked teams.
+For seed-open clinched teams only the QB sign is above its ordinary rate (5.5% vs 1.5%), so only it counts there.
+
+36 team-games, 34 games in 2002–15 (33 in the scored 2003–15). A game is out if either team rested. User rulings on the
+filter's three likely lookalikes (2026-12-11, after checking the games): 2011 PIT wk 16, 2005 CHI wk 16 and 2002 TB wk 17
+(Brad Johnson injured, out weeks 16–17) are not rest games and stay in the modeling. They are coded as RULINGS in R/64.
+The table below is after the rulings.
+
+**Dropping them (R/65), DEV 2003–15, r on the same games:**
+
+| | 1 | 2–4 | 5–8 | 9–12 | 13–17 | 1–17 |
+|---|---|---|---|---|---|---|
+| v0 current, all games | 0.309 | 0.354 | 0.400 | 0.406 | 0.464 | 0.387 |
+| v1 rest out of scoring | 0.309 | 0.354 | 0.400 | 0.406 | 0.481 | 0.390 |
+| v2 + out of the stage A / fade fits | 0.309 | 0.354 | 0.400 | 0.407 | 0.480 | 0.390 |
+| v3 + plays out of s−1/s−2 ratings | 0.312 | 0.355 | 0.399 | 0.407 | 0.479 | 0.391 |
+| spread, rest out | 0.366 | 0.407 | 0.403 | 0.422 | 0.466 | 0.413 |
+| v3 2009–15 / nfelo 2009–15, rest out | 0.292 / 0.361 | 0.376 / 0.439 | 0.404 / 0.430 | 0.409 / 0.405 | 0.473 / 0.461 | 0.391 / 0.419 |
+
+- The effect is in scoring: rest games are the ones we can't predict and the market can (13–17 +0.017 for us, +0.003 for the
+  spread). Removing them from the fits changes nothing. Removing them from the s−1/s−2 ratings: week 1 +0.003
+  [−0.008, +0.013], season +0.0006. Noise level, but no cost.
+- Not touched: the xEPA weight fit (view A excludes each team's last 4 games, so rest games never entered it); qbp's s−1 QB
+  baseline (still counts backups' dropbacks in rest games); in-season xEPA of opponents who faced a resting team in week
+  15/16.
+- **Adopted (user, 2026-12-11), as v3:** rest games are out of G (fitting and scoring) and their plays are out of the s−1/s−2
+  ratings, in the preseason library (R/46, `options(preseason_rest_filter = FALSE)` restores the old behavior; R/62 and
+  R/65 use that). New DEV reference, 2003–15, 3,295 games: r 0.312 week 1, 0.479 weeks 13–17, 0.391 season; stage A
+  p_xepa 1.021, p2_tot 0.343, qbp 0.879, home 2.55. Earlier results in this log were on all 3,328 games.
+- VAL/TEST need the 2020+ format (7 seeds, 1 bye, week 18) in R/61 and the same R/64 rules before any look.

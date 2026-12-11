@@ -23,6 +23,12 @@
 #      margin ~ xepa + qbv + qbc + pre + home per week bucket, LOSO
 # Scored on 2003-15 (s−2 needs 2001).
 # Output: data/processed/preseason_last_dev.parquet
+# Rest games (adopted 2026-12-11, R/61–65): games in which a team rested its
+# starters (rest_filter_dev.parquet) are left out of G (fitting and scoring),
+# and their plays are left out of the s−1 / s−2 ratings. G$p_xepa is then the
+# s−1 rating recomputed here (identical to the stored one without the filter).
+# options(preseason_rest_filter = FALSE) before sourcing reproduces the
+# earlier results (all games).
 # Library use: options(preseason_lib = TRUE) gives G (with p_off, p_def,
 # p_tot, p2_tot, pl_tot, n), PRI, stageA(), stageB(), stageB_smooth() (the adopted
 # blend) without running the tests.
@@ -33,9 +39,12 @@ source(file.path(Sys.getenv("FOOTBALL_RATINGS_ROOT", "/home/sb/football_ratings"
 
 G <- read_parquet(file.path(PROJ_ROOT, "data", "processed", "weekly_prior_dev.parquet")) |> filter(season >= 2003)
 SEAS <- sort(unique(G$season))
+REST_FILTER <- getOption("preseason_rest_filter", TRUE)
+REST_GAMES <- if (isTRUE(REST_FILTER)) read_parquet(file.path(PROJ_ROOT, "data", "processed", "rest_filter_dev.parquet")) |>
+  filter(rest) |> distinct(game_id) |> pull(game_id) else character(0)
 
 range_S <- function(s, lo, hi) {                       # plays of season s in weeks [lo, hi)
-  rows <- which(P$season == s & P$week >= lo & P$week < hi)
+  rows <- which(P$season == s & P$week >= lo & P$week < hi & !(P$game_id %in% REST_GAMES))
   teams <- H$A[[as.character(s)]]$teams; nt <- length(teams); n <- length(rows)
   pos <- factor(P$posteam[rows], teams); def <- factor(P$defteam[rows], teams)
   D <- sparseMatrix(i = rep(seq_len(n), 3), j = c(rep(1L, n), 1L + as.integer(pos), 1L + nt + as.integer(def)),
@@ -63,6 +72,7 @@ cat(sprintf("total %.3f, offense %.3f, defense %.3f; s-2 to s %.3f; late half to
 dif <- function(v) { h <- G |> select(season, team = home_team) |> left_join(PRI, by = c("season", "team")); a <- G |> select(season, team = away_team) |> left_join(PRI, by = c("season", "team"))
   coalesce(h[[v]], 0) - coalesce(a[[v]], 0) }        # expansion team without history: average
 for (v in c("p_off", "p_def", "p_tot", "p2_tot", "pl_tot")) G[[v]] <- dif(v)
+if (isTRUE(REST_FILTER)) G$p_xepa <- G$p_tot           # s−1 rating without rest-game plays
 
 INS <- c("xepa", "qbv", "qbc")
 lm_cf <- function(i, X) lm.fit(cbind(as.matrix(G[i, X, drop = FALSE]), home = G$home[i]), G$margin[i])$coefficients
@@ -84,6 +94,10 @@ stageB <- function(pre) {                               # weekly blend: in-seaso
 gp_ <- bind_rows(G |> transmute(game_id, season, week, team = home_team), G |> transmute(game_id, season, week, team = away_team)) |>
   group_by(season, team) |> arrange(week, .by_group = TRUE) |> mutate(n = row_number() - 1) |> ungroup()
 G$n <- (gp_$n[match(paste(G$game_id, G$home_team), paste(gp_$game_id, gp_$team))] + gp_$n[match(paste(G$game_id, G$away_team), paste(gp_$game_id, gp_$team))]) / 2
+if (isTRUE(REST_FILTER)) {                             # after n: games played still counts rest games
+  cli::cli_alert_info("Rest filter on: {sum(G$game_id %in% REST_GAMES)} rest games left out of G")
+  G <- G |> filter(!(game_id %in% REST_GAMES))
+}
 FADE_KS <- c(1, 2, 4, 8, 16)
 stageB_smooth <- function(pre, D = G, seas = SEAS) {
   X_of <- function(K) { h <- K / (K + D$n); cbind(pre = pre, pre_h = pre * h, xepa = D$xepa, xepa_h = D$xepa * h, qbv = D$qbv, qbc = D$qbc, home = D$home) }
