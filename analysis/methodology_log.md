@@ -1947,3 +1947,31 @@ The table below is after the rulings.
   R/65 use that). New DEV reference, 2003–15, 3,295 games: r 0.312 week 1, 0.479 weeks 13–17, 0.391 season; stage A
   p_xepa 1.021, p2_tot 0.343, qbp 0.879, home 2.55. Earlier results in this log were on all 3,328 games.
 - VAL/TEST need the 2020+ format (7 seeds, 1 bye, week 18) in R/61 and the same R/64 rules before any look.
+
+## QB / non-QB split (2026-12-11, `R/66_qb_split.R`; backlog item 7)
+
+The QB gets his own term, and the team term has the QB removed. DEV 2003–15, rest games out.
+- QBst_K: today's starter's QB value × league dropbacks per game. The value is (Σe + K·prior)/(n + K) over his dropbacks this
+  season. e = dropback EPA − the opponent's plain defensive FE, centered. The prior is R/18's. Week 1 uses the prior.
+- xNQ_K: this season's xEPA − β_OFF × FE_off(c), where c is each dropback's passer value.
+- preNQ: stage A on p_nq + p2_nq + QBpre (the starter's prior), where p_nq is the s−1 rating minus its QB part (season-end
+  values, K 400). Only the non-QB part is kept.
+- Model: margin ~ preNQ(1, h) + xNQ(1, h) + QBst [+ QBst·h] + qbc + home, with Kt and K picked together by inner LOSO.
+- Checks: the recomputed s−1 rating and the weekly xEPA both match the stored ones exactly (r 1.0000).
+
+| | 1 | 2–4 | 5–8 | 9–12 | 13–17 | 1–17 |
+|---|---|---|---|---|---|---|
+| current (adopted) | 0.312 | 0.355 | 0.399 | 0.407 | 0.479 | 0.391 |
+| current, Kt up to 32 | 0.312 | 0.356 | 0.400 | 0.407 | 0.479 | 0.390 |
+| QB split | 0.322 | 0.356 | 0.397 | 0.411 | 0.476 | 0.393 |
+| QB split, QB weight fades | 0.321 | 0.353 | 0.397 | 0.410 | 0.475 | 0.391 |
+| preseason alone: current / split | 0.312 / 0.323 | 0.299 / 0.304 | 0.358 / 0.364 | 0.265 / 0.277 | 0.347 / 0.342 | 0.316 / 0.322 |
+
+- Split − current: week 1 +0.010 [−0.023, +0.048], season +0.002 [−0.006, +0.011]. Preseason alone, season +0.006 (p 0.13).
+  The QB-weight fade adds nothing.
+- Picks: K 400 (12 of 13 folds) and Kt 32, at the top of the grid (the team part fades more slowly once the QB is out).
+  Full fit: preNQ −0.81 + 1.79h, xNQ 3.96 − 3.77h, QBst 0.80, qbc −1.48. Stage A split: p_nq 0.74, p2_nq 0.36, QBpre 0.89.
+- Starter-change games (qbc ≠ 0, 864): +0.002. Other games: −0.002. |qbv| > 2: +0.004.
+- Read: the split ties the current model. It's a cleaner structure that puts the QB in one place with weight 0.80, so it
+  will pay off only as much as the QB model improves (hand-set decay/reliability, one K for every QB). Not adopted. Next:
+  the QB model (backlog item 8), then re-test the split. Extend Kt past 32.
