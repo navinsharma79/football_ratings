@@ -1826,3 +1826,45 @@ who gets a target depends on that game's script. Δr of the preseason rating by 
 - Read: real but small. Receiver turnover is worth ~0.4 pts per sd at the start of the season and is absorbed by xEPA
   within two games. Not adopted (user's call). A candidate for the VAL #2 side-test list next to new_oc, and for
   product 2's skill-player term. RB: nothing.
+
+## Metric cross-prediction (2026-12-11, `R/60_metric_cross.R`; user request in the walkthrough doc)
+
+Team level, r within season averaged over seasons. Margin raw; ypp, plain EPA, xEPA two-way FE opp-adjusted; DVOA is FO's.
+Predicting future margin:
+
+| Predictor | Split half (15) | Late season (15) | Late season (7 DVOA seasons) | Next season (14 pairs) |
+|---|---|---|---|---|
+| margin | 0.514 | 0.463 | 0.442 | 0.402 |
+| ypp | 0.483 | 0.402 | 0.382 | 0.360 |
+| DVOA | – | – | 0.475 | 0.423 |
+| plain EPA | 0.533 | 0.476 | 0.458 | 0.409 |
+| xEPA | 0.560 | 0.504 | 0.481 | 0.423 |
+
+- Late-season DVOA target = inferred last-4 DVOA; next-season DVOA = FO final (recomputed, captured 2020).
+- xEPA best everywhere; DVOA within 0.006 late season, tied next season. ypp repeats best (split-half self 0.555) but
+  predicts margin worst. xEPA predicts future DVOA (0.510) better than DVOA does (0.488).
+- Full matrices: log `60_metric_cross.log`, output `metric_cross_dev.parquet`; also in the walkthrough doc.
+
+## Review backlog from the walkthrough doc (2026-12-11)
+
+Items the user raised in comments. Nothing adopted; each needs theory discussion first.
+Code facts confirmed while answering:
+- INT defense rate (R/32): (INT + 960·lg)/(att + 960), this season only, not adjusted for QBs faced.
+- Third downs (R/33): already per side. Offense keeps 0.37 of its own record, defense 0.13. Early-down SR is not shrunk.
+- QB DECAY 0.75 / KREL 300 (R/18) are hand-set.
+- Breakaway variants (R/40) were applied to both sides alike.
+
+1. INT: how much a defense controls interceptions (opp-QB-adjusted split half, variance shares).
+2. Third downs: shrink early-down SR toward league, refit the pull.
+3. Fumbles forced: offense vs defense repeatability; a fumble column in the Step 3 fit like sack/incd.
+4. sack/incd via a Step 1 route (expected-sack model, fixed depth curve) vs the fitted columns.
+5. Breakaway equalization, defense only.
+6. Meaningless week-17 games (seeding locked / starters rested): flag and drop from fitting and scoring.
+7. QB / non-QB split of OFF, each with its own prior and fade.
+8. Fuller QB model: tune decay and reliability, more predictors, K by experience; qbc scaled by backup reliability.
+9. Game script by week; rerun without backup-QB blowouts (injury explanation).
+10. Fade: separate K for pre and xEPA (grid to 32); qbv·h, qbc·h.
+11. Body clock (West Coast at 1pm ET); rest/travel from week 2 only.
+12. Per-stadium home field (stadium lifetime, LOSO), dome/weather in play values and game prediction.
+13. Completion control by field zone (offense/defense/QB variance shares) → incd depth curve; NGS later.
+14. Preseason algorithm: explore in code.
