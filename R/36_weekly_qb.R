@@ -21,6 +21,7 @@
 
 options(weekly_lib = TRUE)
 source(file.path(Sys.getenv("FOOTBALL_RATINGS_ROOT", "/home/sb/football_ratings"), "R", "35_weekly_harness.R"))
+source(file.path(Sys.getenv("FOOTBALL_RATINGS_ROOT", "/home/sb/football_ratings"), "R", "_qb_prior_swap.R"))
 KQB <- 400
 BASES_W <- c("plain", "wepa_adj", "xepa")
 
@@ -91,5 +92,5 @@ cli::cli_h1("Weekly harness + QB model, DEV (games {nrow(G)})")
 print(sc$wide(tab), width = 200)
 cli::cli_h2("Pairwise (Δr = a − b)")
 print(pairs |> mutate(across(where(is.double), \(x) round(x, 3))), n = Inf, width = 200)
-write_parquet(G, file.path(PROJ_ROOT, "data", "processed", "weekly_qb_dev.parquet"))
+write_parquet(G, file.path(PROJ_ROOT, "data", "processed", paste0("weekly_qb_dev", QB_TAG, ".parquet")))
 cli::cli_alert_success("Wrote weekly_qb_dev.parquet")

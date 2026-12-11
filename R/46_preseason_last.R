@@ -29,6 +29,11 @@
 # s−1 rating recomputed here (identical to the stored one without the filter).
 # options(preseason_rest_filter = FALSE) before sourcing reproduces the
 # earlier results (all games).
+# QB terms (adopted 2026-12-11, R/74): qbv and qbp come from the QB model on
+# QB xEPA per dropback (qb_model_x_games_dev.parquet) in place of the R/36 /
+# R/37 values; qbc is unchanged. options(preseason_qb_model = "old") before
+# sourcing reproduces the earlier QB terms. A QB prior swap (_qb_prior_swap.R,
+# R/69 tests) keeps that test's own terms.
 # Library use: options(preseason_lib = TRUE) gives G (with p_off, p_def,
 # p_tot, p2_tot, pl_tot, n), PRI, stageA(), stageB(), stageB_smooth() (the adopted
 # blend) without running the tests.
@@ -36,9 +41,17 @@
 
 options(weekly_lib = TRUE)
 source(file.path(Sys.getenv("FOOTBALL_RATINGS_ROOT", "/home/sb/football_ratings"), "R", "35_weekly_harness.R"))
+source(file.path(Sys.getenv("FOOTBALL_RATINGS_ROOT", "/home/sb/football_ratings"), "R", "_qb_prior_swap.R"))
 
-G <- read_parquet(file.path(PROJ_ROOT, "data", "processed", "weekly_prior_dev.parquet")) |> filter(season >= 2003)
+G <- read_parquet(file.path(PROJ_ROOT, "data", "processed", paste0("weekly_prior_dev", QB_TAG, ".parquet"))) |> filter(season >= 2003)
 SEAS <- sort(unique(G$season))
+QB_MODEL <- getOption("preseason_qb_model", "x")
+if (QB_MODEL == "x" && !nzchar(QB_TAG)) {             # adopted QB model (R/74)
+  .gx <- read_parquet(file.path(PROJ_ROOT, "data", "processed", "qb_model_x_games_dev.parquet"))
+  .m <- match(G$game_id, .gx$game_id); stopifnot(!anyNA(.m))
+  G$qbv <- .gx$qbv_x[.m]; G$qbp <- .gx$qbp_x[.m]; rm(.gx, .m)
+  cli::cli_alert_info("QB terms: R/74 model (QB xEPA per dropback)")
+}
 REST_FILTER <- getOption("preseason_rest_filter", TRUE)
 REST_GAMES <- if (isTRUE(REST_FILTER)) read_parquet(file.path(PROJ_ROOT, "data", "processed", "rest_filter_dev.parquet")) |>
   filter(rest) |> distinct(game_id) |> pull(game_id) else character(0)
@@ -127,6 +140,6 @@ print(sc$wide(tab), width = 200)
 pairs <- bind_rows(map(setdiff(names(SPECS), "base"), \(n) sc$pair(paste0("pre_", n), "pre_base")),
                    map(setdiff(names(SPECS), "base"), \(n) sc$pair(n, "base")), sc$pair("base", "old_blend"))
 print(pairs |> filter(bucket %in% c("1", "2-4", "5-8", "13-17", "1-17")) |> mutate(across(where(is.double), \(x) round(x, 4))), n = Inf, width = 200)
-write_parquet(G, file.path(PROJ_ROOT, "data", "processed", "preseason_last_dev.parquet"))
+write_parquet(G, file.path(PROJ_ROOT, "data", "processed", paste0("preseason_last_dev", QB_TAG, ".parquet")))
 cli::cli_alert_success("Wrote preseason_last_dev.parquet")
 }

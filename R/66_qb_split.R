@@ -154,4 +154,4 @@ print(bind_rows(sc$pair("split", "cur"), sc$pair("split_qfade", "cur"), sc$pair(
         filter(bucket %in% c("1", "2-4", "5-8", "9-12", "13-17", "1-17")) |> mutate(across(where(is.double), \(x) round(x, 4))), n = Inf, width = 200)
 write_parquet(G |> select(season, week, game_id, margin, n, pre, preNQ, pre_split, cur, cur32, split, split_qfade,
                           starts_with("QBst_"), starts_with("xNQ_"), p_nq, p_q, p2_nq, QBpre),
-              file.path(PROJ_ROOT, "data", "processed", "qb_split_dev.parquet"))
+              file.path(PROJ_ROOT, "data", "processed", paste0("qb_split_dev", QB_TAG, ".parquet")))

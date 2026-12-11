@@ -24,11 +24,12 @@
 
 options(weekly_lib = TRUE)
 source(file.path(Sys.getenv("FOOTBALL_RATINGS_ROOT", "/home/sb/football_ratings"), "R", "35_weekly_harness.R"))
+source(file.path(Sys.getenv("FOOTBALL_RATINGS_ROOT", "/home/sb/football_ratings"), "R", "_qb_prior_swap.R"))
 KQB <- 400
 BASES_W <- c("plain", "wepa_adj", "xepa", "srs")
 SEAS <- H_SEASONS[H_SEASONS >= 2002]
 
-G2 <- read_parquet(file.path(PROJ_ROOT, "data", "processed", "weekly_qb_dev.parquet")) |> filter(season %in% SEAS)
+G2 <- read_parquet(file.path(PROJ_ROOT, "data", "processed", paste0("weekly_qb_dev", QB_TAG, ".parquet"))) |> filter(season %in% SEAS)
 wk <- P |> distinct(game_id, week)
 dbw <- dbx |> filter(season %in% H_SEASONS) |> inner_join(wk, by = "game_id") |>
   left_join(P |> distinct(game_id, posteam, defteam), by = c("game_id", "team" = "posteam"))
@@ -105,5 +106,5 @@ cli::cli_h1("Weekly harness + QB + preseason prior, DEV 2002-15 (games {nrow(G)}
 print(sc$wide(tab), width = 200)
 cli::cli_h2("Pairwise (Δr = a − b)")
 print(pairs |> mutate(across(where(is.double), \(x) round(x, 3))), n = Inf, width = 200)
-write_parquet(G, file.path(PROJ_ROOT, "data", "processed", "weekly_prior_dev.parquet"))
+write_parquet(G, file.path(PROJ_ROOT, "data", "processed", paste0("weekly_prior_dev", QB_TAG, ".parquet")))
 cli::cli_alert_success("Wrote weekly_prior_dev.parquet")

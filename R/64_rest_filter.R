@@ -49,8 +49,9 @@ raw <- raw |> left_join(bf, by = c("game_id", "play_id")) |>
 
 # --- QB: previous starter, close-state share, next starter ------------------------------------------------------------
 dbk <- raw |> filter(qb_dropback == 1, !is.na(passer_player_id))
-gq <- dbk |> group_by(season, season_type, week, game_id, team = posteam) |>
-  summarise(starter = passer_player_id[which.min(play_id)], .groups = "drop") |>
+source(file.path(PROJ_ROOT, "R", "_starter.R"))              # first dropback, trick plays skipped
+gq <- dbk |> transmute(season, season_type, week, game_id, team = posteam, play_id, qb = passer_player_id) |> pick_starters() |>
+  transmute(season, season_type, week, game_id, team, starter = qb) |>
   arrange(season, team, season_type != "REG", week) |> group_by(season, team) |>
   mutate(prev_starter = lag(starter), next_starter = lead(starter),
          # weeks 15–17: the reference QB is the starter of the last game before week 15 (a week-16 rest start is not it)

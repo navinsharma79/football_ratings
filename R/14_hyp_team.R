@@ -62,10 +62,10 @@ prior_of <- function(d) {                    # prior seasons, discounted by d pe
     group_by(qb, season = cur) |>
     summarise(ps = sum(s * d^(cur - season - 1)), pn = sum(n * d^(cur - season - 1)), .groups = "drop")
 }
-# starter = QB on the team's first dropback of the game (an in-game injury
-# replacement is not counted as the starter)
-starters <- db |> arrange(game_id, play_id) |> group_by(season, game_id, team) |>
-  slice(1) |> ungroup() |> select(season, game_id, team, qb)
+# starter = QB on the team's first dropback of the game, skipping trick plays by
+# non-QBs (R/_starter.R; an in-game injury replacement is not the starter)
+source(file.path(Sys.getenv("FOOTBALL_RATINGS_ROOT", "/home/sb/football_ratings"), "R", "_starter.R"))
+starters <- db |> pick_starters() |> select(season, game_id, team, qb)
 
 qb_features <- function(v, k = 150, m0 = -0.10, d = 0.5) {
   tg <- train_games(v)

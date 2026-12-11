@@ -1975,3 +1975,255 @@ The QB gets his own term, and the team term has the QB removed. DEV 2003–15, r
 - Read: the split ties the current model. It's a cleaner structure that puts the QB in one place with weight 0.80, so it
   will pay off only as much as the QB model improves (hand-set decay/reliability, one K for every QB). Not adopted. Next:
   the QB model (backlog item 8), then re-test the split. Extend Kt past 32.
+
+## QB model, step 1: the year-over-year prior (2026-12-11, `R/67_qb_prior_v2.R`; backlog item 8)
+
+Target: QB-season EPA/db vs the league, raw (y_raw) and opponent-adjusted (y_adj, dropback EPA − the defense's
+mean allowed that season). QB-seasons with ≥ 50 dropbacks, 2002–15 (725; 95 rookies), weighted by dropbacks, LOSO.
+Rows for y_adj:
+
+| variant | r | skill (1 − MSE/MSE₀) |
+|---|---|---|
+| V0 R/18 as is (history − season s league mean; 0.75/300) | 0.522 | 0.273 |
+| V1 history vs each past season's own league mean | 0.526 | 0.277 |
+| V2 V1 on opponent-adjusted history | 0.533 | 0.284 |
+| V3 V2 + decay/KREL tuned by inner LOSO (picks 0.55/500 in 13 of 14) | 0.536 | 0.288 |
+| V3 + success rate / + sack rate / + INT / + scramble / + aDOT | 0.538 / 0.537 / 0.536 / 0.534 / 0.534 | 0.290 / 0.289 / … |
+| V3 + all five | 0.534 | 0.285 |
+
+- V0 subtracts season s's full-season league mean from the history, then adds it back to make the prior. That's a
+  small look-ahead, and it's the wrong comparison. V1 fixes it.
+- Opponent adjustment and a faster decay (last season weighs 1, two back 0.55 instead of 0.75) give most of the gain.
+- Extra rates add nothing beyond noise. Success rate is the best (+0.002 r). Sack rate is negative as expected (−0.91)
+  and INT rate is positive (+0.40, regression of unlucky INTs), but together they overfit.
+- Veterans only: 0.508 → 0.525 (V0 → V3).
+
+## QB model, step 2: in-season update speed (2026-12-11, `R/68_qb_inseason_k.R`)
+
+At each week w ≥ 2: value = (Σe + K·prior)/(n + K) over the QB's dropbacks before w. e is opponent-adjusted with
+defenses as of week w, then centered. The prior is V3. Target: his opponent-adjusted EPA/db over the rest of the
+season (≥ 20 dropbacks). 9,842 QB-weeks, 724 QB-seasons. K picked by LOSO. Weighted MSE ×1000:
+
+| | 2–4 | 5–8 | 9–12 | 13–17 | all |
+|---|---|---|---|---|---|
+| prior only | 12.2 | 14.0 | 16.8 | 27.5 | 15.6 |
+| K 400 (today) | 12.0 | 12.9 | 14.8 | 25.4 | 14.4 |
+| one K, LOSO (picks 300) | 12.0 | 13.0 | 14.8 | 25.5 | 14.5 |
+| K by career dropbacks (rookie 150, 1–499 300, 500+ 400) | 12.0 | 13.0 | 14.8 | 25.5 | 14.4 |
+| K by age (< 25: 150, else 300–400) | 12.0 | 13.0 | 14.8 | 25.5 | 14.4 |
+| recency weighting r^(weeks ago) + K (picks r 0.97, K 300) | 12.0 | 12.9 | 14.8 | 25.4 | 14.4 |
+
+- K 400 is already at the optimum. Rookies want a faster update (K 150: 19.4 vs 20.0), but the group is small and the
+  gain doesn't survive in the total.
+- No recency effect: the fit picks r 0.97, nearly flat. Within a season, last month's play doesn't predict better
+  than the season's play. Breakouts aren't detectable from week-to-week trend at this noise level.
+- Read: the in-season update is fine as is. The only improvement in the QB model so far is the prior (V3). Next:
+  put the V3 prior into qbp/qbv (and the split) and score game margin.
+
+## QB model, step 3: the V3 prior in the game model (2026-12-11, `R/69_qb_prior_game.R`)
+
+V3 is the R/67 prior (opponent-adjusted target, plus that season's league mean as the level) for every QB-season.
+It's swapped in through `R/_qb_prior_swap.R` (`options(qb_prior_file, qb_prior_tag)`; outputs tagged `_v3`, and the
+adopted files are untouched). It rebuilds qbv/qbc (R/36), qbp (R/37), the adopted blend (R/46) and the QB split (R/66).
+With the old prior, the run reproduces the adopted fit exactly. DEV 2003–15, rest games out, 3,295 games.
+
+| | 1 | 2–4 | 5–8 | 9–12 | 13–17 | 1–17 |
+|---|---|---|---|---|---|---|
+| blend, R/18 prior (adopted) | 0.312 | 0.355 | 0.399 | 0.407 | 0.479 | 0.391 |
+| blend, V3 prior | 0.331 | 0.353 | 0.393 | 0.405 | 0.477 | 0.392 |
+| QB split, R/18 prior | 0.322 | 0.356 | 0.397 | 0.411 | 0.476 | 0.393 |
+| QB split, V3 prior | 0.339 | 0.354 | 0.392 | 0.408 | 0.476 | 0.394 |
+
+- Blend V3 − old: week 1 +0.020 [−0.006, +0.039] (p 0.07), weeks 5–8 −0.006 [−0.011, −0.001], season +0.001.
+  The split behaves the same way (+0.016 / −0.006 / +0.001).
+- r(qbp old, V3) 0.974, and the same for qbv. V3's qbp is smaller (sd 2.87 vs 3.12). Stage A qbp 0.915 vs 0.879; fade qbv
+  0.42 vs 0.47.
+- Where the loss comes from: games with a starter change. Weeks 5–8: −0.011 (blend) and −0.018 (preseason alone) in
+  the 177 starter-change games, against −0.003 in the others. Weeks 9–12 show the same pattern. The gain is week 1,
+  which is all regular starters.
+- First read (wrong, see step 4): V3 rates backups closer to average than they play, because its fit is dominated
+  by starters. The scale part is moot (the game fits refit the QB coefficients: the slope of margin on qbp in
+  starter-change games is 0.739 vs 0.738), and the QB-level check in step 4 finds no optimism for backups. Not adopted.
+
+## QB model, step 4: a separate prior for low-history QBs (2026-12-11, `R/70_qb_prior_lowhist.R`)
+
+QBs with career dropbacks before s below L (in the data, from 2001) get their own prior. It's fit on their
+opponent-adjusted EPA/db in the games they started that season (≥ 20 start dropbacks, weighted by them), with V3's
+features and decay/KREL by inner LOSO. QBs at or above L keep V3. L ∈ {500, 1500}. The low-history fit picks decay 1.0
+(all history counts equally) and KREL 500.
+
+QB level, starts by low-history QBs, LOSO (prior − actual, opp-adjusted EPA/db):
+
+| L | QB-seasons | prior | bias | MSE ×1000 | r |
+|---|---|---|---|---|---|
+| 500 | 323 (103 rookies) | R/18 / V3 / low-history | −0.006 / −0.004 / 0.000 | 15.6 / 15.4 / 15.3 | 0.326 / 0.333 / 0.345 |
+| 1500 | 517 | R/18 / V3 / low-history | −0.003 / −0.003 / −0.001 | 13.3 / 13.2 / 13.2 | 0.398 / 0.402 / 0.401 |
+
+All the priors slightly *under*-rate backups in their starts, so the step 3 explanation was wrong.
+
+Game margin (`R/69_qb_prior_game.R run _lh500 _lh1500`, same setup as step 3):
+
+| blend | 1 | 2–4 | 5–8 | 9–12 | 13–17 | 1–17 |
+|---|---|---|---|---|---|---|
+| R/18 prior (adopted) | 0.312 | 0.355 | 0.399 | 0.407 | 0.479 | 0.391 |
+| V3 | 0.331 | 0.353 | 0.393 | 0.405 | 0.477 | 0.392 |
+| low-history, L 500 | 0.326 | 0.352 | 0.391 | 0.405 | 0.478 | 0.390 |
+| low-history, L 1500 | 0.328 | 0.350 | 0.392 | 0.406 | 0.480 | 0.391 |
+| QB split: R/18 / V3 / L 500 / L 1500 | 0.322 / 0.339 / 0.337 / 0.341 | | | | | 0.393 / 0.394 / 0.392 / 0.394 |
+
+- The weeks 5–8 loss is unchanged (L 500 −0.008, L 1500 −0.007 vs R/18), in starter-change games and in the others.
+  The low-history prior doesn't fix it.
+- Read: all three new priors tie R/18 over the season. They gain in week 1 (+0.014 to +0.020, p 0.06–0.16) and lose
+  in weeks 5–8 (p ≈ 0.99). They share V3 for most QBs, so the variants aren't independent evidence, and with five buckets
+  tested both could be noise. Not adopted. The QB prior isn't where the week-1 gap to the spread (0.366) or nfelo
+  comes from.
+
+
+## Starting QB check and the trick-play fix (2026-12-11, `R/_starter.R`; adopted, user)
+
+The starter is the passer on the team's first dropback. Against nflverse's schedule QB (DEV 2001–15, 7,664 team-games)
+they agree 99.5%. The 41 disagreements:
+- 11 trick plays: a non-QB threw the first pass (Fitzgerald 2004, Randle El 2009, Sanu 2012, McAfee on a fake punt 2014,
+  …). The model treated him as the starter: qbc = 1 and a rookie-style value.
+- 30 QBs who took the first dropback and gave way after a series, 29 of them in week 17. Some are planned one-series
+  starts by resting stars (Manning 2004), and 16 of the 41 are rest games already out. Others are in-game injuries
+  (Brees 2005, Couch 2002), where the first-dropback QB is the right pregame answer. In these games nflverse lists the
+  QB who played most, so it isn't a clean "announced starter" record either.
+
+**Fix (user, adopted):** skip a first-dropback passer who isn't listed at QB in nflverse players *and* took < 25% of the
+team's dropbacks in the game. The share test keeps Terrelle Pryor (listed WR, 10 real starts in 2013). Shared helper
+`pick_starters()` in `R/_starter.R`, used by R/14 (the `starters` table behind every QB script) and R/64 (rest filter).
+It changes exactly the 11 trick-play team-games. Rerun: R/64 (rest flags identical, 36 team-games), R/36, R/37, blend.
+qbc changed in 9 scored games, qbv in 10, qbp in 11. Stage A p_xepa 1.019, p2_tot 0.344, qbp 0.875; fade (K 16) pre
+−0.379 + 1.277h, xepa 2.552 − 2.240h, qbv 0.459, qbc −1.096.
+
+| blend | 1 | 2–4 | 5–8 | 9–12 | 13–17 |
+|---|---|---|---|---|---|
+| before | 0.312 | 0.355 | 0.399 | 0.407 | 0.479 |
+| after | 0.312 | 0.356 | 0.399 | 0.408 | 0.477 |
+
+## Does qbc misfire on a returning starter? (2026-12-11, `R/71_qbc_returning.R`)
+
+The user's case: a backup starts the opening games and the regular starter returns in week 2 or 3. qbc is
+"starter ≠ the team's most-used QB so far", so the returning starter is flagged (−1.1). qbv credits him (value vs the
+team's QB mix), and qbp is computed from each game's own starter, so for him it's about 0.
+
+"Returning" means the flagged starter led this team in dropbacks last season or started its week-1 game this season.
+That also includes QBs who were benched and later reinstated. Returning starters are 25% of flagged team-games in
+weeks 2–4, 21% in 5–8, 17% in 9–12 and 13% in 13–17.
+
+Adopted-blend residual on the flagged side (points, + = the model under-rates it), 2003–15, rest games out:
+
+| class | team-games | mean residual ± se | mean qbv (side) |
+|---|---|---|---|
+| not flagged | 5,155 | +0.01 ± 0.19 | +0.14 |
+| flagged, other (backups, new starters) | 852 | +0.01 ± 0.45 | −1.03 |
+| flagged, returning | 167 | −0.29 ± 1.13 | +1.03 |
+
+By bucket the returning starters are noisy: 2–4 −2.6 ± 3.0 (20), 5–8 +0.7 ± 2.2, 9–12 −2.2 ± 2.1, 13–17 +1.4 ± 2.1.
+
+Read: no misfire. The net QB effect for a returning starter is about +0.47 (qbv) − 1.10 (qbc) ≈ −0.6 points, and the
+model doesn't under-rate those teams (if anything, slightly over-rates them; rust or a lingering injury would fit).
+qbv already plugs in the returning QB. No change.
+
+## QB-level reliability: raw EPA vs xEPA per dropback (2026-12-11, `R/72_qb_xepa_reliability.R`)
+
+Groundwork for a QB model on xEPA per dropback (user's instinct: that should be the target). Per QB dropback:
+- raw: dropback EPA. raw_adj: raw minus the opponent's plain defensive FE.
+- ri_adj: raw_adj with only the expected-INT replacement.
+- x: the xEPA offense play value. x_adj: x minus the opponent's coefficient from the FE on xEPA defense values.
+- xi_adj: x_adj plus the expected-INT model applied to the QB (actual INT → p̂·Δ, from his and the defense's shrunk
+  tendencies).
+
+Each half's values, FE and INT tendencies use that half's plays only (odd vs even weeks). Correlations are weighted by
+the harmonic mean of dropbacks.
+
+| measure | split-half reliability (561 QB-seasons, ≥ 75 db/half) | year over year (387 pairs, ≥ 150 db) | SD of half means |
+|---|---|---|---|
+| raw | 0.479 | 0.463 | 0.133 |
+| raw_adj | 0.493 | 0.485 | 0.132 |
+| ri_adj (EPA + expected INTs) | 0.508 | **0.518** | 0.121 |
+| x | 0.522 | 0.437 | 0.117 |
+| x_adj | 0.529 | 0.459 | 0.115 |
+| xi_adj (full QB xEPA) | **0.546** | 0.498 | 0.106 |
+
+Bootstrap (QB-seasons resampled), differences in reliability:
+- xi_adj − raw_adj: split-half +0.053 [+0.013, +0.097]; year over year +0.014 [−0.029, +0.055].
+- ri_adj − raw_adj: split-half +0.016 [−0.009, +0.040]; year over year +0.034 [+0.009, +0.059].
+- x_adj − raw_adj: year over year −0.027 [−0.062, +0.010].
+
+As inputs predicting the other half's (or next season's) raw_adj, all measures are within ±0.015 (ns).
+
+Read:
+- The expected-INT replacement is real QB noise removal. It's steadier within a season and across seasons. INTs are
+  rare and noisy at the QB level, and his shrunk INT tendency is the persistent part.
+- The other xEPA play-value pieces (third-down conversion luck regressed to the team's early-down success, game script,
+  inside-10 scale, fumble recovery) make QB numbers steadier within a season but *less* steady across seasons. That fits
+  them carrying team context: the third-down skill estimate and the game-script states are per team, and they change
+  when a QB's team, line or score situations change.
+- Full QB xEPA (xi_adj) is the most predictable target within a season. EPA + expected INTs (ri_adj) is the most
+  predictable across seasons. Which one to use for the QB term is for the game test.
+
+## Which xEPA pieces carry team context at the QB level (2026-12-11, `R/73_qb_xepa_pieces.R`)
+
+Each play-value piece is added on its own to ri (EPA + expected INTs, plain-FE opponent adjustment), and dropped on
+its own from all (= R/72 xi_adj, checked equal). Same halves, filters and weights as R/72. Δ vs ri, bootstrap 95%:
+
+| measure | split-half | year over year | Δ split-half | Δ year over year |
+|---|---|---|---|---|
+| raw_adj | 0.493 | 0.485 | −0.015 [−0.040, +0.009] | −0.034 [−0.058, −0.010] |
+| ri (EPA + expected INTs) | 0.508 | 0.518 | — | — |
+| + fumble luck | 0.518 | 0.517 | +0.009 [−0.002, +0.021] | −0.001 |
+| + third-down luck | 0.532 | 0.499 | +0.025 [−0.011, +0.059] | −0.019 [−0.052, +0.016] |
+| + inside-10 | 0.508 | 0.515 | 0.000 | −0.003 |
+| + game script | 0.515 | 0.519 | +0.007 [+0.002, +0.011] | +0.001 |
+| + xEPA opponent FE | 0.498 | 0.515 | −0.011 [−0.020, −0.001] | −0.003 |
+| all (full QB xEPA) | 0.546 | 0.498 | +0.037 [+0.002, +0.075] | −0.020 [−0.059, +0.018] |
+| all − third-down | 0.516 | 0.513 | +0.008 [−0.008, +0.025] | −0.005 [−0.022, +0.012] |
+| all − each other piece | 0.530–0.550 | 0.495–0.502 | | |
+
+Read:
+- The third-down piece is the one carrying team context. It accounts for most of full xEPA's within-season gain and
+  all of its cross-season loss. Its skill estimate is per team (conversion over expected, regressed toward the team's
+  early-down success), so every QB on a team gets the team's θ̂. Within a season both halves share the line, receivers
+  and the starter's own third downs; across seasons, and for backups, it's team, not QB.
+- Expected INTs are the main real gain (ri vs raw_adj: year over year +0.034 [+0.010, +0.058]). Fumble luck and game
+  script add a little within a season and are neutral across seasons. Inside-10 is neutral. The xEPA-FE opponent
+  adjustment is slightly worse than the plain FE.
+- A QB-level xEPA per dropback without the team third-down piece (EPA + expected INTs + fumble luck + game script,
+  plain-FE opponent adjustment) is the candidate measure. A per-QB third-down skill estimate is a possible later
+  refinement.
+
+## QB model on QB xEPA per dropback (2026-12-11, `R/74_qb_model_x.R`)
+
+User's call after R/73: build the QB model on QB xEPA per dropback. Play value of a QB dropback, v = EPA with expected
+INTs + fumble luck removed + game script added back − the opponent's plain defensive FE (no team third-down piece, no
+inside-10 scale). Checked equal to R/73's ri + fum + gs (max diff 2e-15). Values used for week w of season s come only
+from that season's weeks < w (INT tendencies and the FE on those plays), relative to the league mean of those plays.
+
+- **Prior**: R/18's inputs, but on v, each past season against its own league mean (R/18 subtracts season s's mean),
+  DECAY/KREL by inner LOSO (picks 0.5/300 ×7, 0.5/500 ×5, 0.65/300, 0.65/500), coefficients LOSO. Fold s (every QB
+  input for a game in season s, including the s−1 baseline) never sees season s. Coefficients (all DEV): history 0.78,
+  CPOE 0.66, no-history −0.037, log pick −0.004, age ≈ 0. Held out, QB-seasons n ≥ 50 (725): r with season v/db 0.550;
+  the R/18 prior 0.540 on the same target.
+- **In-season K**: LOSO on rest-of-season v/db picks K 300 in every fold (R/36 uses 400). Weighted MSE ×1000, all
+  weeks: prior only 14.5, K 400 13.2, K 300 13.1, season-to-date only 45.2.
+- **Game margin** (adopted blend refit LOSO, DEV 2003–15, rest games out). New qbv vs old r 0.944, qbp 0.968.
+
+| blend | 1 | 2–4 | 5–8 | 9–12 | 13–17 | 1–17 |
+|---|---|---|---|---|---|---|
+| adopted QB terms | 0.312 | 0.356 | 0.399 | 0.408 | 0.477 | 0.390 |
+| new qbv + qbp | 0.314 | 0.354 | 0.397 | 0.408 | 0.476 | 0.390 |
+| new qbv only | 0.312 | 0.355 | 0.399 | 0.407 | 0.477 | 0.390 |
+| new qbp only | 0.314 | 0.355 | 0.398 | 0.409 | 0.476 | 0.390 |
+
+  Δ 1–17 new − adopted −0.0008 [−0.0055, +0.0039]; no bucket separates. Stage A qbp weight 0.953 (adopted 0.875),
+  fade qbv 0.478 (0.459).
+- Read: a tie. The new QB terms are nearly the same numbers as the old (r 0.94–0.97), and the QB terms are a small
+  part of the margin signal, so game margin can't tell a slightly better QB measure (+0.010 r at the QB level) from
+  the old one. The new model has no look-ahead in the prior (R/18 has two small ones).
+- **Adopted** (user, 2026-12-11): the R/46 preseason library takes qbv and qbp from `qb_model_x_games_dev.parquet`
+  (qbc unchanged); `options(preseason_qb_model = "old")` reproduces the earlier terms. Checked: the library blend
+  equals R/74's new blend exactly (3,295 games). Adopted blend by bucket: 0.314 / 0.354 / 0.397 / 0.408 / 0.476,
+  1–17 0.390. R/36 and R/37 still compute the earlier terms for their own tables; R/66 (QB split, not adopted)
+  still uses the R/18 values.
