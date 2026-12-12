@@ -2453,3 +2453,18 @@ Variants vs the adopted one-K fade, each K by inner LOSO, DEV 2003–15, rest ga
 Nothing beats the adopted fade; 6–8 of 13 seasons positive. The QB-weight shape is notable: an early-season
 starter change is priced at about zero by qbv, the late one at 0.8 — but letting it vary does not predict better.
 Read: keep the adopted fade.
+
+## Weekly DVOA record (2026-12-12, `R/ext_dvoa_weekly_fetch.py`, `R/ext_dvoa_weekly.R`)
+
+User: a weekly record of point-in-time DVOA to compare with. Archived FO weekly DVOA articles (earliest capture
+of each) and captures of FO's stats page (stats/teameff, teameff.php; distinct content, Sep–Feb), seasons 2003–2015
+(FO began in 2003; DEV only). 279 pages fetched, 263 with a ratings table, 258 matched exactly one (season, week)
+by every team's W-L against nflverse. Earliest capture kept per (season, week).
+Output data/external/dvoa/dvoa_weekly.csv (gitignored, like the other DVOA files): 4,736 team-weeks.
+Coverage (weeks through which DVOA is known):
+- 2009–2015 nearly complete: 14–17 weeks a season (2009 1, 4–17; 2010 3–13, 15–17; 2011 4–17; 2012 1, 3–17;
+  2013 4–17; 2014 1–17; 2015 1–15, 17).
+- 2003–2008 sparse: 2003 13, 17; 2004 5, 9, 11, 13, 16, 17; 2005 3, 5, 7, 8, 11–13, 16, 17; 2006 7–13, 15–17;
+  2007 7–11, 17; 2008 6, 7, 10, 12–17.
+TOTALDVOA is pure DVOA, not DAVE (week-1 sd 0.45, falling to 0.19 by week 17). Weighted DVOA is missing before week 8.
+Week 17 = FO's end-of-regular-season DVOA as published then (not the later recomputed final in dvoa_final.csv).
