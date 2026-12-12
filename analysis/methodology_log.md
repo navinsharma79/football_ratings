@@ -2410,3 +2410,9 @@ model is where player history belongs. Candidate: no history in xEPA, keep it in
   (3,295 games). Blend 0.318 / 0.356 / 0.398 / 0.410 / 0.477, 1–17 0.392 (2009–15 0.394). xEPA weights OFF 42.45,
   DEF 32.76, sack −5.06, incd −32.84; view A r 0.4261, view B 0.375. Stage A p_xepa 1.022, p2_tot 0.346, qbp 0.964.
   xEPA now has no team- or player-specific information from before the season.
+
+## R/60 metric table rerun with the current xEPA (2026-12-12)
+
+After the third-down and INT adoptions. xEPA as predictor of future margin: split half 0.561 (was 0.560), late
+season 0.507 (15 seasons; was 0.504) and 0.484 (7 DVOA seasons; was 0.481), next season 0.424 (was 0.423). Split-half
+self-prediction 0.594 (was 0.590). Late season → DVOA 0.513 (DVOA itself 0.488). Other metrics' rows unchanged.
