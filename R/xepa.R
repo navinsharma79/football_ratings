@@ -128,6 +128,7 @@ BLK_SHIFT <- local({
 
 # --- play values and team columns ------------------------------------------------------------------------
 bv <- base_vals(FULLCFG); idelta <- int_delta(bv$vo)
+source(file.path(PROJ_ROOT, "R", "_third_variant.R"))      # test hook: options(xepa_third_off = list(target, m)); none set → adopted
 XEPA_SS <- getOption("xepa_side_shrink", FALSE)
 side_n <- function(S) { i <- S$rows; w <- bv$w[i]
   list(o = coalesce(as.vector(tapply(w, factor(P$posteam[i], S$teams), sum)), 0), d = coalesce(as.vector(tapply(w, factor(P$defteam[i], S$teams), sum)), 0)) }
@@ -139,7 +140,7 @@ XCOLS <- if (XEPA_GS) c("OFF", "DEF", "sack", "incd") else c("OFF", "DEF", "sack
 xepa_values <- function(rows, s) {
   s <- as.character(s)
   vo <- bv$vo; vd <- int_model_vd(bv$vd, vo, rows, s, idelta)
-  a <- third_adj(rows, s); vo <- vo + a$off; vd <- vd + a$def
+  a <- third_adj(rows, s); vo <- vo + (if (is.null(THIRD_OFF)) a$off else THIRD_OFF(rows, s)); vd <- vd + a$def
   d <- TEN_SHIFT[[s]]; vo <- vo + d; vd <- vd + d
   if (XEPA_GS) { g <- GS_SHIFT[[s]]; vo <- vo + g$vo; vd <- vd + g$vd }
   if (XEPA_BLK) { b <- BLK_SHIFT[[s]]; vo <- vo + b$vo; vd <- vd + b$vd }

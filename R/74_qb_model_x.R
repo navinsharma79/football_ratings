@@ -35,6 +35,7 @@
 #       Rscript R/74_qb_model_x.R game    (blend refit and comparison)
 #       Rscript R/74_qb_model_x.R         (both, each in its own process)
 # Outputs: data/processed/qb_model_x_{prior,inseason,games,blend}_dev.parquet
+# (options(qb_model_x_tag = "_x") suffixes the build outputs; R/46 reads the same tag)
 # =============================================================================
 
 ROOT <- Sys.getenv("FOOTBALL_RATINGS_ROOT", "/home/sb/football_ratings")
@@ -54,7 +55,7 @@ qbid <- ifelse(coalesce(P$qb_dropback, 0) == 1, coalesce(P$passer_player_id, P$r
 dbm <- !is.na(qbid) & !is.na(P$epa) & !is.na(P$posteam)
 qb_vals <- function(S, s) {                         # QB play values on subset S of season s
   sc <- as.character(s); r <- S$rows
-  vdm <- int_model_vd(bv$vd, bv$vo, r, sc, idelta)
+  vdm <- int_model_vd(bv$vd, bv$vo, r, sc, idelta, history = getOption("qb_int_history", TRUE))
   defp <- setNames(fe(S, P$epa)$def, S$teams)
   i <- r[dbm[r]]
   v <- ifelse(f_int[i], vdm[i], bv$vo[i] + vdm[i] - bv$vd[i]) + GS_SHIFT[[sc]]$vo[i] - defp[P$defteam[i]]
@@ -178,9 +179,9 @@ h <- side(GS, GS$home_team); a <- side(GS, GS$away_team)
 GX <- GS |> select(game_id, season, week) |> mutate(qbv_x = h$qbv - a$qbv, qbp_x = h$qbp - a$qbp)
 cat(sprintf("Game terms: %d games; starters without a prior %d; sd qbv_x %.2f, sd qbp_x %.2f\n",
   nrow(GX), sum(h$miss_prior | a$miss_prior), sd(GX$qbv_x[GX$week >= 2]), sd(GX$qbp_x)))
-write_parquet(PR, file.path(PROC, "qb_model_x_prior_dev.parquet"))
-write_parquet(IR, file.path(PROC, "qb_model_x_inseason_dev.parquet"))
-write_parquet(GX, file.path(PROC, "qb_model_x_games_dev.parquet"))
+write_parquet(PR, file.path(PROC, paste0("qb_model_x_prior_dev", getOption("qb_model_x_tag", ""), ".parquet")))
+write_parquet(IR, file.path(PROC, paste0("qb_model_x_inseason_dev", getOption("qb_model_x_tag", ""), ".parquet")))
+write_parquet(GX, file.path(PROC, paste0("qb_model_x_games_dev", getOption("qb_model_x_tag", ""), ".parquet")))
 cli::cli_alert_success("Wrote qb_model_x prior / inseason / games")
 }
 

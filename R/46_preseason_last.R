@@ -33,7 +33,7 @@
 # QB xEPA per dropback (qb_model_x_games_dev.parquet) in place of the R/36 /
 # R/37 values; qbc is unchanged. options(preseason_qb_model = "old") before
 # sourcing reproduces the earlier QB terms. A QB prior swap (_qb_prior_swap.R,
-# R/69 tests) keeps that test's own terms.
+# R/69 tests) keeps that test's own terms; an output tag alone (R/78) does not.
 # Library use: options(preseason_lib = TRUE) gives G (with p_off, p_def,
 # p_tot, p2_tot, pl_tot, n), PRI, stageA(), stageB(), stageB_smooth() (the adopted
 # blend) without running the tests.
@@ -46,8 +46,8 @@ source(file.path(Sys.getenv("FOOTBALL_RATINGS_ROOT", "/home/sb/football_ratings"
 G <- read_parquet(file.path(PROJ_ROOT, "data", "processed", paste0("weekly_prior_dev", QB_TAG, ".parquet"))) |> filter(season >= 2003)
 SEAS <- sort(unique(G$season))
 QB_MODEL <- getOption("preseason_qb_model", "x")
-if (QB_MODEL == "x" && !nzchar(QB_TAG)) {             # adopted QB model (R/74)
-  .gx <- read_parquet(file.path(PROJ_ROOT, "data", "processed", "qb_model_x_games_dev.parquet"))
+if (QB_MODEL == "x" && is.null(getOption("qb_prior_file"))) {             # adopted QB model (R/74)
+  .gx <- read_parquet(file.path(PROJ_ROOT, "data", "processed", paste0("qb_model_x_games_dev", getOption("qb_model_x_tag", ""), ".parquet")))
   .m <- match(G$game_id, .gx$game_id); stopifnot(!anyNA(.m))
   G$qbv <- .gx$qbv_x[.m]; G$qbp <- .gx$qbp_x[.m]; rm(.gx, .m)
   cli::cli_alert_info("QB terms: R/74 model (QB xEPA per dropback)")

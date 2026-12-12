@@ -38,7 +38,7 @@ qbid <- ifelse(coalesce(P$qb_dropback, 0) == 1, coalesce(P$passer_player_id, P$r
 qb_means <- function(S, s, part) {                    # per-QB mean of each measure over S's dropbacks
   sc <- as.character(s); r <- S$rows
   xv <- xepa_values(r, sc)
-  shift <- int_model_vd(bv$vd, bv$vo, r, sc, idelta) - bv$vd   # expected-INT shift on pass attempts
+  shift <- int_model_vd(bv$vd, bv$vo, r, sc, idelta, history = TRUE) - bv$vd   # expected-INT shift on pass attempts
   defp <- setNames(fe(S, P$epa)$def, S$teams); defx <- setNames(fe(S, xv$vd)$def, S$teams)
   d <- tibble(i = r, qb = qbid[r], dt = P$defteam[r]) |> filter(!is.na(qb), !is.na(P$epa[i])) |>
     mutate(raw = P$epa[i], raw_adj = raw - defp[dt],

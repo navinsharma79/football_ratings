@@ -31,7 +31,7 @@ PIECES <- c("fum", "third", "ten", "gs")
 qb_means <- function(S, s, part) {
   sc <- as.character(s); r <- S$rows
   xv <- xepa_values(r, sc)
-  shift <- int_model_vd(bv$vd, bv$vo, r, sc, idelta) - bv$vd
+  shift <- int_model_vd(bv$vd, bv$vo, r, sc, idelta, history = TRUE) - bv$vd
   pc <- list(fum = ifelse(f_int, 0, bv$vo - P$epa), third = third_adj(r, sc)$off, ten = TEN_SHIFT[[sc]], gs = GS_SHIFT[[sc]]$vo)
   defp <- setNames(fe(S, P$epa)$def, S$teams); defx <- setNames(fe(S, xv$vd)$def, S$teams)
   d <- tibble(i = r, qb = qbid[r], dt = P$defteam[r]) |> filter(!is.na(qb), !is.na(P$epa[i])) |>

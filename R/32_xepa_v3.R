@@ -146,11 +146,14 @@ int_delta <- function(vo) map(SS |> set_names(), function(s) {   # Δ by down: m
   map_dbl(1:4, \(d) mean(vo[k & f_int & dn == d]) - mean(P$epa[k & f_inc & dn == d])) |>
     (\(x) list(delta = x, cf = map_dbl(1:4, \(d) mean(P$epa[k & f_inc & dn == d]))))()
 })
-int_model_vd <- function(vd, vo, rows, s, idelta) {
+# QB INT tendency: history = TRUE adds the QB's earlier seasons (QB model only); xEPA uses this season's attempts
+# only (adopted 2026-12-12, R/80; options(xepa_int_history = TRUE) reproduces the earlier xEPA)
+int_model_vd <- function(vd, vo, rows, s, idelta, history = getOption("xepa_int_history", FALSE)) {
   C <- INTC[[s]]; ID <- idelta[[s]]
   r <- rows[f_pa[rows]]
   dtab <- tibble(d = P$defteam[r], i = f_int[r]) |> group_by(d) |> summarise(dh = (sum(i) + C$k_d * C$lg) / (n() + C$k_d))
   pr <- qb_prior |> filter(se < as.integer(s)) |> group_by(q) |> summarise(x = sum(x), n = sum(n))
+  if (!history) pr <- pr[0, ]                                                # this season's attempts only
   qtab <- tibble(q = qb_id[r], i = f_int[r]) |> filter(!is.na(q)) |> group_by(q) |> summarise(x = sum(i), n = n()) |>
     full_join(pr, by = "q", suffix = c("", "_p")) |> mutate(across(c(x, n, x_p, n_p), \(v) coalesce(v, 0)),
                                                             qh = (x + x_p + C$k_q * C$lg) / (n + n_p + C$k_q))

@@ -2227,3 +2227,186 @@ from that season's weeks < w (INT tendencies and the FE on those plays), relativ
   equals R/74's new blend exactly (3,295 games). Adopted blend by bucket: 0.314 / 0.354 / 0.397 / 0.408 / 0.476,
   1–17 0.390. R/36 and R/37 still compute the earlier terms for their own tables; R/66 (QB split, not adopted)
   still uses the R/18 values.
+
+## How much the QB drives third-down and red-zone conversion (2026-12-11, `R/75_qb_third_red.R`, `R/76_qb_third_piece.R`)
+
+User's question: are third-down dropback conversion (especially medium and long) and red-zone conversion QB-driven?
+
+**R/75, who owns it.** Events centered by season and defense-adjusted (shrunk season mean): 3rd-down QB dropbacks,
+converted − p_lg (R/33); red-zone trips (R/39), TD − p_rz, credited to the drive's QB; red-zone and early-down dropback
+success. Covariances between pairs (binomial noise drops out): A same QB, odd vs even weeks; B two QBs on the same
+team-season; C same QB + team, next season; D same QB, new team; E same team, new primary QB. Pairs A/B/C/D/E ≈
+590/320/330/45/175 for third downs.
+
+| measure | A r | B r | C r | D r | E r | true sd (QB-season) | QB share in season (1 − B/A) |
+|---|---|---|---|---|---|---|---|
+| 3rd down, all | 0.317 | 0.099 | 0.404 | 0.137 | 0.060 | 3.8 pp | 0.73 [0.38, 1.02] |
+| 3rd & 1–3 | 0.084 | 0.084 | 0.156 | −0.33 (16 pairs) | 0.023 | 4.0 pp | noise |
+| 3rd & 4–6 | 0.129 | 0.086 | 0.222 | 0.062 | 0.038 | 4.2 pp | 0.35 [−1.6, 1.3] |
+| 3rd & 7+ | 0.269 | 0.062 | 0.281 | 0.120 | 0.120 | 4.2 pp | 0.79 [0.39, 1.16] |
+| 3rd down beyond early-down SR (c 0.57) | 0.137 | 0.020 | 0.177 | 0.204 | −0.030 | 2.4 pp | 0.85 [−0.09, 1.72] |
+| red-zone trip TD | 0.141 | −0.053 | 0.253 | 0.108 | 0.043 | 4.3 pp | > 1 (B < 0) |
+| red-zone TD beyond SR outside it (c 0.84) | −0.010 | −0.081 | 0.102 | −0.122 | 0.000 | 0 | none |
+| red-zone dropback SR | 0.122 | −0.061 | 0.186 | −0.043 | 0.054 | 3.4 pp | > 1 |
+| early-down dropback SR (reference) | 0.420 | 0.166 | 0.485 | 0.195 | 0.025 | 3.3 pp | 0.61 [0.25, 0.92] |
+
+- Third-down conversion over expected on dropbacks behaves like a QB stat, as much as early-down success does. Within a
+  season most of its repeatable part is the QB's own (the other QB on the team shares little). Across seasons it stays
+  when the team keeps the QB (0.40) and mostly goes when the team changes QB (0.06). It is long yardage (7+) that
+  carries it; 3rd & short is noise, medium in between.
+- There is a QB-specific third-down part beyond early-down play (true sd ≈ 2.4–2.9 pp, about 0.8 points a game at
+  ~10.6 3rd-down dropbacks per team-game), and it follows the QB to a new team (D 0.20, 45 pairs) rather than staying
+  with the team (E −0.03). The D samples are small (32–45 pairs); every with-QB / with-team ratio has a wide interval.
+- Red-zone TD rate is also the QB's, not the team's, but only as his general quality: beyond his success outside the red
+  zone nothing repeats (true sd 0). No separate red-zone skill.
+
+**R/76, a per-QB third-down piece in the QB measure.** R/33's piece with the QB in place of the team: θ̂_q = c·SRe_q +
+B·(r_q − c·SRe_q), c 0.52, σu 0.029, B 0.29 at 100 3rd-down dropbacks; conversion luck removed, regressed skill kept.
+Also the opposite: conversion over expected counted λ = 1.5 / 2 times. QB-season reliability as R/72–73 (561 split-half
+QB-seasons, 387 year-over-year pairs), Δ vs the adopted measure (cur):
+
+| measure | split-half | year over year | Δ split-half | Δ year over year |
+|---|---|---|---|---|
+| cur (adopted QB xEPA) | 0.524 | 0.519 | — | — |
+| + team third-down piece (R/33) | 0.554 | 0.503 | +0.029 [−0.006, +0.064] | −0.015 [−0.049, +0.018] |
+| + per-QB third-down piece | 0.512 | 0.490 | −0.013 [−0.050, +0.022] | −0.027 [−0.057, −0.000] |
+| + per-QB piece, B = 0 | 0.491 | 0.457 | −0.033 | −0.060 [−0.107, −0.017] |
+| third downs × 1.5 | 0.510 | 0.521 | −0.015 [−0.028, −0.001] | +0.002 [−0.012, +0.017] |
+| third downs × 2 | 0.490 | 0.516 | −0.034 [−0.058, −0.010] | −0.004 |
+
+- Read: because third-down results are largely QB skill, shrinking them toward what early downs predict throws away
+  signal (worse the harder it shrinks). Counting them extra adds noise without adding persistence. The adopted measure,
+  which counts a third-down dropback's actual EPA once, is already the best of these. Nothing adopted; no game-margin
+  run (the QB-level test already rules the pieces out).
+
+## Team third-down piece: what to pull toward and how hard (2026-12-11, `R/77_team_third_target.R`)
+
+User's question after R/75–76: test the team third-down piece at the team level; how hard should a team's third-down
+conversion be pulled, and should it be pulled toward the QB's projected level instead of the team's? Offense side only
+(defense keeps R/33's piece). θ̂ = target + B_m·(r − target), B_m = σu²/(σu² + m·p̄(1 − p̄)/n): m 1 = the empirical-Bayes
+estimate (as adopted), m 0 = no pull, m ∞ = full pull. Targets: team = c·SRe (team early-down success, as adopted);
+qb = c·QBP (R/74 preseason QB prior, fold s, averaged over the team's 3rd-down dropbacks); both. Constants at the
+team-season level from the other seasons. Canonical xEPA otherwise, weights nested LOSO; DEV 2002–15, views A/B. `cur`
+reproduces the canonical ratings exactly.
+
+Constants (median over folds): team c 0.68, sd beyond target 0.025, B 0.36 at 200 third downs; qb c 0.42, sd 0.023,
+B 0.34; both 0.40·SRe + 0.29·QBP, sd 0.020, B 0.28. The QB prior explains team third-down conversion beyond what the
+team's early downs do.
+
+| variant | r A | Δ A vs cur [95%] | p | Δ A 2002–08 / 2009–15 | Δ B |
+|---|---|---|---|---|---|
+| cur (team, m 1) | 0.4219 | — | | | — |
+| none (no offense piece) | 0.4260 | +0.0040 [−0.0073, +0.0159] | 0.23 | −0.0024 / +0.0105 | −0.0040 |
+| team, m 0 | 0.4271 | +0.0052 [−0.0058, +0.0156] | 0.15 | +0.0003 / +0.0101 | −0.0034 |
+| team, m 0.5 | 0.4242 | +0.0023 [−0.0004, +0.0050] | 0.05 | +0.0009 / +0.0038 | +0.0012 |
+| team, m 2 | 0.4196 | −0.0023 [−0.0043, −0.0003] | 0.99 | | −0.0011 |
+| team, m 4 | 0.4179 | −0.0041 [−0.0074, −0.0008] | 0.99 | | −0.0019 |
+| team, m ∞ | 0.4155 | −0.0065 [−0.0115, −0.0015] | 0.995 | | −0.0031 |
+| qb, m 1 | 0.4264 | +0.0045 [−0.0015, +0.0105] | 0.08 | +0.0036 / +0.0054 | +0.0006 |
+| qb, m ∞ | 0.4229 | +0.0010 [−0.0070, +0.0091] | 0.42 | | −0.0019 |
+| both, m 0.5 | 0.4251 | +0.0032 [−0.0006, +0.0074] | 0.05 | +0.0016 / +0.0048 | +0.0023 |
+| both, m 1 | 0.4235 | +0.0016 [−0.0022, +0.0055] | 0.20 | | +0.0016 |
+| both, m ∞ | 0.4199 | −0.0020 | 0.76 | | −0.0001 |
+
+Read:
+- Pull strength: monotone. Pulling harder than the estimate is clearly worse (m 2, 4, ∞ all below cur with intervals
+  excluding 0); pulling less is slightly better. No pull at all is better on view A but worse on view B. m 0.5 is
+  positive on both views. Same message as R/76 at the QB level: third-down results carry more real signal than the
+  empirical-Bayes weight gives them.
+- Target: at the same pull, the QB's projection beats the team's early downs (m 1: +0.0045 vs 0; m ∞: +0.0010 vs
+  −0.0065). Pulling toward both is best on view B.
+- No variant separates clearly from cur (largest Δ A +0.005, intervals cross 0 except team m 0.5 at the edge).
+  Candidates for the weekly harness / blend: both m 0.5, qb m 1, team m 0.5. Nothing adopted.
+
+## Third-down candidates in the weekly harness and blend (2026-12-11, `R/78_third_weekly.R`, hook `R/_third_variant.R`)
+
+The three R/77 candidates for the offense third-down piece, swapped into xEPA everywhere (LOSO weights, weekly
+ratings, s−1/s−2 ratings) with `options(xepa_third_off = list(target, m))`; adopted blend refit LOSO (R/74 QB terms,
+rest filter), DEV 2003–15, 3,295 games.
+
+| | 1 | 2–4 | 5–8 | 9–12 | 13–17 | 1–17 | Δ 1–17 vs adopted [95%] |
+|---|---|---|---|---|---|---|---|
+| blend, adopted | 0.314 | 0.354 | 0.397 | 0.408 | 0.476 | 0.390 | — |
+| blend, team target, pull ½ | 0.319 | 0.356 | 0.398 | 0.410 | 0.477 | 0.392 | +0.0021 [+0.0003, +0.0037], p 0.007 |
+| blend, both targets, pull ½ | 0.309 | 0.358 | 0.398 | 0.409 | 0.475 | 0.390 | +0.0002 [−0.0021, +0.0024] |
+| blend, QB target, pull 1 | 0.298 | 0.355 | 0.399 | 0.408 | 0.476 | 0.387 | −0.0026 [−0.0061, +0.0009] |
+| in-season xEPA alone, adopted | | 0.272 | 0.319 | 0.400 | 0.456 | 0.362 | — |
+| in-season xEPA alone, team ½ | | 0.273 | 0.323 | 0.401 | 0.458 | 0.364 | +0.0022 [+0.0010, +0.0034] |
+| in-season xEPA alone, both ½ | | 0.282 | 0.331 | 0.402 | 0.459 | 0.369 | +0.0070 [+0.0046, +0.0094] |
+| in-season xEPA alone, QB 1 | | 0.282 | 0.335 | 0.401 | 0.460 | 0.370 | +0.0081 [+0.0040, +0.0123] |
+
+Read:
+- Team target, half the pull: a small gain that holds up. Positive in every week bucket (week 1 +0.005, 2–4 +0.0025,
+  13–17 +0.001), in 10 of 13 seasons, and in both halves (2003–08 +0.0023, 2009–15 +0.0019). Stage A p2_tot weight
+  0.356 → 0.347.
+- QB targets: they make the in-season xEPA rating itself clearly better in weeks 2–8 (+0.010 to +0.016), but the gain
+  disappears in the blend, which already carries the QB through qbv/qbp (double counting). They also hurt week 1
+  (QB 1: −0.016 [−0.029, −0.003]; both ½: −0.005): last season's rating pulled toward last season's QB projection
+  carries that QB into a season where qbp already prices the change.
+- Candidate for adoption: team target, half the pull (B = σu²/(σu² + ½·p̄(1 − p̄)/n)). The user's call.
+
+## Third-down split test: candidate piece in in-season xEPA only (2026-12-11, `R/79_third_split.R`)
+
+User's plan: adopt the QB target to make xEPA as good as possible and fix the blend later; first, the split test. The
+candidate piece in the in-season xEPA rating only (R/78 weekly files, candidate's own LOSO weights); the preseason
+rating (s−1/s−2 ratings) keeps the adopted piece; smooth fade refit LOSO. DEV 2003–15, 3,295 games.
+
+| blend | 1 | 2–4 | 5–8 | 9–12 | 13–17 | 1–17 | Δ 1–17 vs adopted [95%] | seasons > 0 |
+|---|---|---|---|---|---|---|---|---|
+| adopted | 0.314 | 0.354 | 0.397 | 0.408 | 0.476 | 0.390 | — | |
+| split, QB target, pull 1 | 0.314 | 0.352 | 0.400 | 0.408 | 0.476 | 0.390 | +0.0002 [−0.0017, +0.0021] | 8 of 13 |
+| split, both, pull ½ | 0.314 | 0.354 | 0.399 | 0.409 | 0.476 | 0.390 | +0.0006 [−0.0005, +0.0017] | 10 |
+| split, team, pull ½ | 0.314 | 0.354 | 0.399 | 0.409 | 0.476 | 0.391 | +0.0008 [+0.0002, +0.0016] | 10 |
+| full, team, pull ½ (R/78) | 0.319 | 0.356 | 0.398 | 0.410 | 0.477 | 0.392 | +0.0021 [+0.0003, +0.0037] | 10 |
+| full, QB target, pull 1 (R/78) | 0.298 | 0.355 | 0.399 | 0.408 | 0.476 | 0.387 | −0.0026 [−0.0061, +0.0009] | |
+
+Fade at K 16, split QB target: qbv weight 0.547 (adopted 0.478), preseason −0.54 + 1.42·h (adopted −0.37 + 1.26·h).
+
+Read:
+- The split removes the week-1 loss (by construction), but the QB target still adds nothing to the blend (+0.0002).
+  Its +0.008 on in-season xEPA alone is information the blend already has: the QB prior, which reaches the blend
+  through qbp, the preseason rating and the in-season QB values. Refitting can't recover a gain from information the
+  blend already uses, and the blend here was already refit (qbv's weight went up, not down), so a later blend fix is
+  unlikely to change this.
+- Team target at half pull is best both ways, and best applied everywhere (+0.0021, with week 1 +0.005 from the
+  preseason ratings).
+
+## Decisions 2026-12-11: what xEPA is; third-down piece adopted
+
+- **xEPA definition (user):** the best estimate of a team's strength from this season's plays, read with league-wide
+  rules learned from other seasons (EP values, conversion probabilities, luck rates, INT rate per attempt). No team- or
+  player-specific information from before the season: last season's ratings, QB history and QB projections belong in
+  the preseason and QB models and the blend. Shrinkage toward this season's own information (ridge, third downs toward
+  the team's early downs) is fine. The fair comparison for xEPA is nfelo's wEPA (its in-season part); full nfelo (Elo,
+  QB, preseason) compares with the blend.
+- **Adopted (user):** offense third-down piece with the team target at half the R/33 pull (`R/_third_variant.R`
+  default; `options(xepa_third_off = "r33")` reproduces the earlier piece). QB-projection targets rejected on the
+  definition above. Regenerated weekly_qb_dev / weekly_prior_dev: identical to R/78's `_t3team05` files; R/46 blend
+  equals R/78's exactly (3,295 games). Adopted blend now 0.319 / 0.356 / 0.398 / 0.410 / 0.477, 1–17 0.392
+  (2009–15: 0.394). xEPA weights OFF 42.44, DEF 32.76, sack −5.04, incd −32.91. Stage A p_xepa 1.022, p2_tot 0.347,
+  qbp 0.964; fade pre −0.41 + 1.31·h, xEPA 2.56 − 2.24·h, qbv 0.485, qbc −1.10.
+- **Open:** the INT model's QB tendency uses career attempts from earlier seasons, which breaks the definition (R/80).
+
+## INT model without QB career history (2026-12-11, `R/80_int_history.R`)
+
+Under the xEPA definition, the INT model's QB tendency (this season's attempts + all earlier seasons' attempts, shrunk
+with k_q ≈ 1,126 toward the league 2.95%) carries player history into xEPA. `options(xepa_int_history = FALSE)` uses
+this season's attempts only (same k_q, a league-wide constant). Variants: no history in xEPA only; no history in xEPA
+and in the QB model's play values (R/74 rebuilt: prior, K, qbv, qbp).
+
+- xEPA game-level test (views A/B, DEV 2001–15): Δ A −0.0001 [−0.0003, +0.0002], Δ B 0.0000. In-season xEPA in the
+  weekly harness: identical to three decimals (Δ 1–17 +0.0001).
+- Blend, DEV 2003–15: no history in xEPA only, Δ 1–17 0.0000 [−0.0002, +0.0001]; no history in xEPA and the QB model,
+  −0.0007 [−0.0018, +0.0004], preseason rating −0.0016 [−0.0029, −0.0002] (week 1 −0.0018, weeks 9–17 −0.002).
+- QB model without history in its play values: prior r with the season's QB value 0.537 (adopted 0.550); K still 300.
+
+Read: career INT history adds nothing to xEPA; removing it costs nothing and makes xEPA match the definition. In the
+QB model it carries real information (the prior and the preseason QB term are a little worse without it), and the QB
+model is where player history belongs. Candidate: no history in xEPA, keep it in the QB model. Not adopted yet.
+- **Adopted 2026-12-12 (user):** no career history in xEPA's INT model, history kept in the QB model.
+  `int_model_vd(..., history =)` in R/32 defaults to `getOption("xepa_int_history", FALSE)`; R/74 and R/76 pass
+  `getOption("qb_int_history", TRUE)`, R/72–73 pass TRUE. The adopted QB model files (qb_model_x_*) are unchanged.
+  Regenerated weekly_qb_dev / weekly_prior_dev: identical to R/80's `_inth0x` files; R/46 blend equals R/80's exactly
+  (3,295 games). Blend 0.318 / 0.356 / 0.398 / 0.410 / 0.477, 1–17 0.392 (2009–15 0.394). xEPA weights OFF 42.45,
+  DEF 32.76, sack −5.06, incd −32.84; view A r 0.4261, view B 0.375. Stage A p_xepa 1.022, p2_tot 0.346, qbp 0.964.
+  xEPA now has no team- or player-specific information from before the season.
