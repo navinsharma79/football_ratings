@@ -2416,3 +2416,16 @@ model is where player history belongs. Candidate: no history in xEPA, keep it in
 After the third-down and INT adoptions. xEPA as predictor of future margin: split half 0.561 (was 0.560), late
 season 0.507 (15 seasons; was 0.504) and 0.484 (7 DVOA seasons; was 0.481), next season 0.424 (was 0.423). Split-half
 self-prediction 0.594 (was 0.590). Late season → DVOA 0.513 (DVOA itself 0.488). Other metrics' rows unchanged.
+
+## Fade refit with the current xEPA (2026-12-12, `R/81_fade_refit.R`)
+
+The adopted smooth fade refits its weights on every R/46 run; this checks K after the third-down and INT changes.
+- Adopted grid {1, 2, 4, 8, 16}: K 16 in all 13 folds. Full-data weights pre −0.41 + 1.32·h, xEPA 2.57 − 2.25·h,
+  qbv 0.485, qbc −1.10, home 2.55.
+- 16 is the grid's edge, so the grid was widened to 64. Inner-LOSO r is flat from 16 to 64 (0.416–0.417, all within
+  0.0005 of K 16); the widened grid picks 16–64 with no stable choice (32 48 48 32 48 24 32 24 16 24 16 24 64).
+- Held out, DEV 2003–15: widened grid Δ 1–17 0.0000 [−0.0003, +0.0004]; fixed K 32 +0.0003 [−0.0001, +0.0006],
+  fixed K 64 +0.0004 [−0.0002, +0.0010]. A larger K trades +0.001–0.002 in weeks 2–8 for −0.0005–0.0009 in weeks
+  9–17. Effective weights barely move (xEPA after 4 games 0.77 at K 16, 0.75 at K 64).
+- QB weights unchanged across K (qbv 0.48, qbc −1.09 to −1.12).
+Read: the fade needs no change after the xEPA updates. Keep K 16.
