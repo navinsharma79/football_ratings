@@ -2468,3 +2468,159 @@ Coverage (weeks through which DVOA is known):
   2007 7–11, 17; 2008 6, 7, 10, 12–17.
 TOTALDVOA is pure DVOA, not DAVE (week-1 sd 0.45, falling to 0.19 by week 17). Weighted DVOA is missing before week 8.
 Week 17 = FO's end-of-regular-season DVOA as published then (not the later recomputed final in dvoa_final.csv).
+
+## xEPA, wEPA and the blend vs weekly DVOA (2026-12-12, `R/83_dvoa_weekly_compare.R`)
+
+Each game in week w predicted from information through week w−1; games where DVOA through w−1 exists (2,000
+games, 1,464 in 2009–15; rest games out). r within season × bucket, averaged.
+
+2009–15 (7 seasons; weeks 2–4 only in 4 of them):
+
+| | 2–4 | 5–8 | 9–12 | 13–17 | 2–17 |
+|---|---|---|---|---|---|
+| DVOA | 0.159 | 0.354 | 0.365 | 0.455 | 0.347 |
+| xEPA | 0.129 | 0.322 | 0.380 | 0.462 | 0.338 |
+| wEPA | 0.194 | 0.306 | 0.382 | 0.464 | 0.347 |
+| blend | 0.266 | 0.400 | 0.407 | 0.474 | 0.396 |
+| nfelo | 0.350 | 0.430 | 0.405 | 0.466 | 0.418 |
+| spread | 0.358 | 0.407 | 0.416 | 0.471 | 0.417 |
+
+All 13 seasons 2003–15: DVOA 0.389, xEPA 0.380, wEPA 0.393, blend 0.425, spread 0.438 (2–17).
+- In-season metrics tie over weeks 2–17: xEPA − DVOA −0.009 [−0.036, +0.022] (2009–15), −0.009 [−0.033, +0.016]
+  (2003–15); wEPA − DVOA +0.001 / +0.004.
+- DVOA leads in weeks 5–8: xEPA −0.032 [−0.076, +0.010] (p 0.95), −0.035 (2003–15, p 0.97); wEPA −0.048 / −0.031.
+  From week 9 on xEPA is level with or ahead of DVOA (+0.015, +0.006 in 2009–15).
+- Weeks 2–4: wEPA leads xEPA (−0.065 [−0.140, +0.013] for xEPA), small samples.
+- Blend vs DVOA +0.049 [+0.015, +0.082] (2009–15), +0.036 [+0.003, +0.065] (2003–15): mostly early weeks (preseason
+  and QB information DVOA lacks; FO's DAVE is DVOA's like-for-like there).
+- DVOA added to xEPA (LOSO): +0.007 [−0.001, +0.014] (2003–15), concentrated in weeks 5–8 (+0.016 [+0.007, +0.026]).
+  DVOA added to the blend: −0.000 [−0.005, +0.005]. What DVOA has over early xEPA the blend already has.
+Caveats: the game set is where the archive has a table (not
+random, but unrelated to outcomes). Correction (user): these are point-in-time tables, published with the formula of
+the time, so DVOA here has no in-sample head start (unlike the 2020-recomputed finals in dvoa_final.csv).
+Read (user): over weeks 2–17 DVOA ties wEPA and leads xEPA on point estimate (gap not significant); the gap is weeks
+2–8, xEPA leads from week 9.
+Correction: special teams are NOT missing. xEPA and wEPA both pool ST plays (kickoffs, punts, FG, XP: 106,798 of
+627,253 plays; R/26), weekly too. ST weighting differs: DVOA adds an ST unit; pooled EPA weights ST per play.
+Leads for weeks 5–8: ST weighting in the weekly setting, the 60-play ridge, and opponent adjustment early (FO phases
+DVOA's opponent adjustments in over the first weeks; our solve is fully adjusted from week 2).
+
+## Weekly xEPA: phased opponent adjustment and a separate ST term (2026-12-12, `R/84_xepa_phase_st.R`)
+
+xEPA only (user: leave wEPA as is). DEV 2003–15, rest games out. Team rating = λ·adjusted + (1−λ)·unadjusted
+(unadjusted = play-value mean − league mean, same 60-play ridge, same columns and weights).
+- FO schedule (0 through week 3, 40% after week 4, +10%/week, full from week 10): xEPA alone Δ 1–17 +0.0017
+  [−0.0072, +0.0094]; weeks 2–4 +0.008, 5–8 −0.003. Blend +0.0020 [−0.0018, +0.0054] (p 0.13), weeks 2–4 +0.010
+  [−0.007, +0.026]; 2009–15 blend 0.395 vs 0.394.
+- Fitted λ = n/(n+K): K 1–4 (mostly 2), so the phase-in is short. xEPA alone +0.0011, blend +0.0012 [−0.0009, +0.0031].
+- Fully unadjusted: weeks 2–8 about the same as adjusted, weeks 13–17 −0.011 [−0.021, −0.003]. The opponent
+  adjustment only pays from midseason on; early it is neutral, not harmful.
+- Separate ST term: weight ≈ 0 (−0.02 points per point of net ST EPA per game); xEPA alone −0.0011
+  [−0.0018, −0.0005], blend −0.0005. Pooled ST stays.
+- Weekly-DVOA games, weeks 5–8: xEPA − DVOA −0.032 (adopted), −0.029 (FO phase), −0.031 (K), −0.030 (unadjusted).
+  Neither change closes the weeks 5–8 gap; over 2–17 the FO phase narrows it from −0.009 to −0.002 (2009–15).
+Read: opponent adjustment and ST weighting don't explain DVOA's weeks 5–8 lead. The FO phase-in is a small,
+non-significant gain in weeks 2–4. Not adopted (user decision pending).
+
+## Weekly xEPA: ridge size by week (2026-12-12, `R/85_xepa_ridge_week.R`)
+
+Ridge R plays per team in the weekly solve, grid 15–480 (adopted 60). DEV 2003–15, rest games out. xEPA only.
+- xEPA alone, r by R: flat. Weeks 2–4 rise with R (0.257 at 15 → 0.273 at 60 → 0.282 at 480); weeks 5–8
+  0.320–0.325; 13–17 fall slightly with R (0.459 → 0.454). One ridge by LOSO picks 240 in 11 of 13 folds.
+- R 240: xEPA alone +0.0023 [−0.0020, +0.0063] (2–4 +0.008, 13–17 −0.002); blend +0.0007 [−0.0012, +0.0026].
+- One ridge by LOSO: blend 0.0000; per-bucket ridges (2–4 ≈ 480, 13–17 always 15): blend −0.0024 [−0.0055, +0.0010],
+  overfit. R 15: blend −0.0018 (2–4 −0.010).
+- Weekly-DVOA games, weeks 5–8, xEPA − DVOA: −0.032 (R 60), −0.025 (R 240), −0.038 (R 15). Not closed.
+Read: the ridge is not the lever; 60 is fine. Opponent adjustment (R/84), ST (R/84) and the ridge don't explain
+DVOA's weeks 5–8 lead over xEPA alone. R/83: DVOA adds nothing to the blend, so the gap is about xEPA as a
+stand-alone metric rather than the weekly prediction. Remaining candidates: per-play scoring (DVOA's success
+values vs EPA; R/53's success-rate term had large early weights but no out-of-sample gain in the blend) or noise.
+
+## DVOA's method, from FO's own pages (2026-12-12)
+
+Archived (Wayback) and read: FO "Methods to our Madness" (2008, 2013, 2016 captures), FO Basics (2013), Schatz
+"Building a Better Mousetrap" (2003), "DVOA Re-introduced and Refined" / v4.1 (2004), "DVOA Gets Another
+Upgrade" / v4.0 (2004), "2002 and 2003 DVOA Ratings Refined" (2004), "DVOA vs. Yards" (2004), "Special Teams
+Manifesto" (2004), "Introducing DVOA v6.0" (2009), "Introducing DVOA v7.0" (2012), McCormick "Evolving
+Predictive Powers of DVOA" (2005). Copies in data/external/dvoa/methods/ (gitignored). The documented recipe:
+- Play value = "success points": success = 45% / 60% / 100% of yards to go on 1st / 2nd / 3rd–4th down = 1;
+  fractional below (8 of 10 on 3rd down = 0.54); big plays up to 3 at 10 yards, 4 at 20, 5 at 40+; loss of 3+ = −1;
+  TD bonus (+1.5 in v4.0); INT about −6 (by pass length and spot; 4th-down INT small, none in the last 2 min);
+  every fumble −1.7…−4.0 by how often that kind is lost, recovered or not; turnovers within 20 of a goal line −1
+  more (v4.0). Penalties: DPI and intentional grounding as passes (both sides), false start and delay of game
+  (offense only); nothing else. Aborted snaps count against the offense only (v6.0).
+- Each play compared to the average in its situation (down, distance, field zone, time remaining, lead or
+  deficit; 4th-quarter and end-of-half baselines differ by side, v6.0); red zone ×1.20 offense, ×1.05 defense
+  (v7.0, from ×1.25 both); slight indoor penalty for offense. VOA = Σ value / Σ baseline. Normalised each year
+  (v7.0). Team ratings compare to the whole offense, not pass/run separately.
+- Opponent adjustment by play type: passes by the defense's pass success, runs by its run success, by down and
+  location; receivers by RB/TE/WR target. Weekly: phased in from week 4 (40%) to full at week 10.
+- ST separate: field-position points over average for FG/XP, net punting, punt returns, net kickoffs, kick
+  returns; weather/altitude adjusted; "hidden" opponent kick distance and FG accuracy excluded; blocks as misses.
+- FO tested and rejected: home-field adjustment, climate adjustment, pre-4th-quarter blowout adjustment (no gain in
+  year-to-year or first-half-to-second-half correlation).
+
+## DVOA-gap hypotheses on weekly xEPA (2026-12-12, `R/86_dvoa_hypotheses.R`)
+
+Each documented DVOA feature that xEPA handles differently → a change to xEPA's play values or columns; weights
+refit by nested LOSO; full-season views and weekly ratings (ridge 60) with those weights. "base" reproduces
+adopted xEPA exactly. Score (user: gap + guardrails): Δr of xEPA alone vs adopted on the weekly-DVOA games
+(weeks 5–8; gap was −0.032 in 2009–15); guardrails: xEPA alone on all games, refit blend, full-season A/B.
+Single hypotheses (Δ weeks 5–8 DVOA games 2009–15 [CI] | 2003–15 | full ΔA | xEPA-alone 1–17 | blend 1–17):
+- sv_replace (OFF/DEF on success points)  +0.034 [−0.005, +0.075] | +0.033 | −0.030 | −0.0045 | −0.0066 (9–17 −0.016)
+- no_third (drop the third-down piece)      +0.016 [−0.013, +0.048] | +0.026 | +0.001 | +0.0019 | −0.0012 (9–12 −0.009)
+- opp_type (opp. adjustment by pass/run)    +0.010 [−0.001, +0.021] | +0.007 | +0.000 | +0.0037 | +0.0007 (2–4 +0.012)
+- cap40 (runs/completions capped at 40)     +0.009 [−0.004, +0.021] | +0.011 | −0.002 | +0.0000 | +0.0003
+- sv_add (success points as extra columns)  +0.008 [+0.002, +0.014] | +0.007 | −0.003 | +0.0018 | +0.0000
+- aborted_off                               +0.007 [−0.001, +0.015] | +0.008 | +0.002 | −0.0001 | −0.0005 (B −0.006)
+- pen_dvoa (only DVOA's 4 penalties)        +0.006 | −0.001 | −0.001 | +0.0003 | −0.0003
+- int_actual (defense gets actual INTs)     +0.003 | +0.007 | −0.004 | +0.0004 | +0.0003
+- ≈ 0: cap20, dome, st_hidden, int4th, endhalf, rz_bonus, sack_actual (all |Δ| ≤ 0.002)
+- negative: zone_v4 −0.003, drop_2pt_onside −0.003, no_ten −0.006, no_gs −0.007 [−0.013, −0.001], core_only −0.001
+  (core_only full ΔA −0.004: sack/incd columns help).
+Combinations (stage 2), same columns:
+- combo_a = opp_type + cap40 + aborted_off: +0.024 [+0.005, +0.041] | +0.025 | +0.0005 (B −0.011) | +0.0040 | +0.0005
+  (xEPA alone: 2–4 +0.006, 5–8 +0.018, 9–12 −0.005, 13–17 −0.003)
+- combo_b = combo_a + pen_dvoa + int_actual: +0.027 | +0.027 | −0.005 | +0.0041 | +0.0004
+- combo_c = combo_a + no_third: +0.043 [+0.006, +0.080] | +0.049 | +0.000 (B −0.014) | +0.0071 | −0.0005 (9–12 −0.015)
+- combo_sv = combo_a + success-point columns: +0.029 | +0.028 | −0.003 | +0.0050 | +0.0002
+- success points alone (sv_only): +0.030 in 5–8 but full ΔA −0.041, xEPA alone 1–17 −0.019, blend −0.014.
+- Success points as a second in-season blend term with its own fade (with adopted xEPA / opp_type / combo_a):
+  blend 1–17 −0.0009 / −0.0004 / −0.0007; weeks 5–8 up to +0.008, weeks 13–17 −0.002 to −0.005.
+Read: the weeks 5–8 gap to DVOA can be closed for xEPA as a stand-alone in-season rating (combo_a closes ~3/4
+with flat full-season A; combo_c overshoots DVOA), but every gain early is paid for in weeks 9–12 and view B,
+and none carries into the blend (the preseason prior already covers the early weeks; R/83). Nothing adopted.
+
+## Reverse-engineering DVOA from play-by-play (2026-12-12, `R/87_dvoa_reverse.R`, `R/88_dvoa_rebuild_ext.R`)
+
+Rebuilt DVOA from the recipe above: success points, down × distance × zone baseline, red-zone weights, DVOA's
+penalty and aborted-snap rules, two-way FE opponent adjustment (weekly: FO phase-in), net ST EPA per game as a
+stand-in for ST DVOA. Matched to FO's final DVOA (late-2020 re-run, DEV 2001–15, r within season):
+- Documented constants: offense 0.966, defense 0.941, O−D 0.974. Without opponent adjustment (VOA) 0.954 / 0.933.
+  Plain FE-adjusted EPA on the same plays: 0.964 / 0.940. Season DVOA is, to r ≈ 0.97, EPA.
+- Coordinate search on the constants: 0.974 / 0.960. FO's numbers pin down the big-play schedule (best at half the
+  documented bonus; surface range 0.048), INT penalty (−4.5 vs −6; 0.023), fumble penalty (as documented; 0.013),
+  TD bonus (2.5; 0.011); thresholds, red-zone weights, goal-line turnover extra barely matter (< 0.001).
+- Ablations (documented constants): big-play bonus out −0.033 / −0.027; fumble penalty out −0.008 / −0.022; INT
+  milder −0.008 / −0.016; loss penalty out −0.010 / −0.014; red zone, goal-line turnovers, thresholds ≈ 0.
+- Game-state baseline (down × distance × zone × xEPA's 5 win-probability states, R/88): match falls to
+  0.962 / 0.934. Opponent adjustment by play type: unchanged. Neither changes prediction (|Δ| ≤ 0.003).
+Weekly (through w−1, constants from other seasons), game differences:
+- Tracks FO's weekly DVOA at r 0.94 (weeks 2–8), 0.95 (9–12), 0.965 (13–17).
+- Prediction, weekly-DVOA games 2009–15 (2–4 / 5–8 / 9–12 / 13–17 / 2–17): FO DVOA .159/.354/.365/.455/.347;
+  rebuilt .159/.369/.352/.440/.343; xEPA .129/.322/.380/.462/.338. The rebuild reproduces DVOA's weeks 5–8 edge
+  over xEPA and trails FO late. All DEV games: rebuilt vs xEPA weeks 5–8 +0.009 [−0.026, +0.042], 9–12 −0.028
+  [−0.056, −0.003], 13–17 −0.025 [−0.045, −0.005].
+- What drives the rebuild's prediction: the big-play bonus (out: 2–17 −0.057 [−0.081, −0.034]). Full opponent
+  adjustment from week 2 hurts weeks 2–4 (0.159 → 0.100): FO's phase-in matters early. Constants calibrated to
+  match FO predict worse (−0.019 [−0.030, −0.009]): matching DVOA ≠ predicting. Other pieces |Δ| < 0.01, n.s.
+- Regression of margin on xEPA + rebuilt + (FO DVOA − rebuilt), by bucket (standardized): weeks 5–8 rebuilt 0.34
+  (p < 0.001), xEPA 0.06; weeks 9–12 xEPA 0.35, rebuilt 0.04, residual 0.09 (p 0.02); 13–17 xEPA 0.34, rebuilt
+  0.09, residual 0.12 (p < 0.001). FO's residual is not ST (r with ST DVOA ≈ −0.07 to 0; residual of O−D alone
+  still predicts late).
+- Blend + rebuilt DVOA as a second fading term: 1–17 +0.0013 [−0.0035, +0.0063], weeks 5–8 +0.0047 (p 0.08),
+  13–17 −0.0016; 2009–15 0.394 = adopted. Rebuilt DVOA in place of xEPA in the blend: −0.0053 (9–17 −0.019).
+Read: DVOA's weeks 5–8 edge comes from its documented scoring, mainly the big-play schedule (bounded credit
+that grows to 5 points at 40+ yards) on success-point values, with the phase-in protecting weeks 2–4; xEPA's EPA
+scoring is better from week 9 on. FO's published DVOA also holds a late-season signal beyond our rebuild and
+beyond xEPA that we haven't identified. None of this improves the blend.
