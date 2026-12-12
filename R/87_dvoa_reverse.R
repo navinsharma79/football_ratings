@@ -120,7 +120,7 @@ obj <- \(th) with(msum(match_score(th)), (off + def) / 2)
 # EPA reference on the same plays (scrimmage + DVOA penalties; FE)
 epa_ref <- map_dfr(SS, function(s) { S <- SFULL[[s]]; mk <- masks(TH_FO); f <- fin_of[[s]]
   o <- fe_season(S, P$epa, as.numeric(mk$o))$off; d <- fe_season(S, P$epa, as.numeric(mk$d))$def
-  x <- xepa_cols(S, s, fe_fun = \(v, w) fe_season(S, v, w))
+  x <- xepa_cols(S, s, solver = \(S2, v, w) fe_season(S2, v, w))
   tibble(season = s, epa_off = cor(o, f$off_dvoa), epa_def = cor(d, f$def_dvoa), epa_od = cor(o - d, f$off_dvoa - f$def_dvoa),
          xepa_off = cor(x[, "OFF"], f$off_dvoa), xepa_def = cor(-x[, "DEF"], f$def_dvoa)) })
 cli::cli_h1("Part 1: rebuilt DVOA vs FO final DVOA (DEV 2001–15, r within season, mean)")

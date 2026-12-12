@@ -65,7 +65,7 @@ range_S <- function(s, lo, hi) {                       # plays of season s in we
   list(rows = rows, nt = nt, D = D[, -(2 + nt)], teams = teams)
 }
 parts <- function(s, lo, hi, bs) {                     # offense part, defense part, total of t's xEPA rating
-  S <- range_S(s, lo, hi); M <- xepa_cols(S, as.character(s), fe_fun = \(v, w) fe(S, v, w)); b <- BETA[[as.character(bs)]]
+  S <- range_S(s, lo, hi); M <- xepa_cols(S, as.character(s), solver = fe); b <- BETA[[as.character(bs)]]
   off <- b["OFF"] * M[, "OFF"]; tot <- as.vector(M[, names(b)] %*% b)
   tibble(team = S$teams, off = as.vector(off), def = tot - as.vector(off), tot = tot)
 }

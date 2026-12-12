@@ -25,7 +25,7 @@ if (!file.exists(OUTF)) {
     sc <- as.character(s); b <- BETA[[sc]]
     wks <- sort(unique(gsched$week[gsched$season == s])); wks <- wks[wks >= 2]
     out <- map_dfr(wks, function(w) { S <- week_S(s, w)
-      map_dfr(RG, function(R) { M <- xepa_cols(S, sc, fe_fun = \(v, ww) fe_season(S, v, ww, ridge = R))
+      map_dfr(RG, function(R) { M <- xepa_cols(S, sc, solver = \(S2, v, ww) fe_season(S2, v, ww, ridge = R))
         tibble(season = s, week = w, team = S$teams, R = R, x = as.vector(M[, names(b)] %*% b)) }) })
     cli::cli_alert_info("{s} done"); out })
   write_parquet(TW, OUTF)

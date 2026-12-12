@@ -31,7 +31,7 @@ range_Sx <- function(s, drop) {
                     x = c(P$is_home[rows], rep(1, 2 * n)), dims = c(n, 1 + 2 * nt))
   list(rows = rows, nt = nt, D = D[, -(2 + nt)], teams = teams)
 }
-tot_x <- function(s, bs, drop) { S <- range_Sx(s, drop); M <- xepa_cols(S, as.character(s), fe_fun = \(v, w) fe(S, v, w))
+tot_x <- function(s, bs, drop) { S <- range_Sx(s, drop); M <- xepa_cols(S, as.character(s), solver = fe)
   b <- BETA[[as.character(bs)]]; tibble(team = S$teams, tot = as.vector(M[, names(b)] %*% b)) }
 PRIX <- map_dfr(SEAS, function(s) tot_x(s - 1, s, REST) |> rename(p_tot_x = tot) |>
                   left_join(tot_x(s - 2, s, REST) |> select(team, p2_tot_x = tot), by = "team") |> mutate(season = s))

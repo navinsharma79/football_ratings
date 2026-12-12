@@ -36,12 +36,21 @@
 #      shared weight on OFF + DEF, so their ratio comes from repeatability.
 # Team columns (two-way FE opponent adjustment): OFF, DEF, sack (defense on
 # sacks), incd (incompletion depth).
+# Opponent adjustment by play type (R/89, user decision 2026-12-12): the FE
+#   is solved separately for passes, runs and other plays (play_type), so a
+#   pass is adjusted for the opponent's pass defense and a run for its run
+#   defense; a team's column = Σ its own share of each type × (type mean +
+#   its effect on that type). options(xepa_opp_type = FALSE) before sourcing
+#   gives the earlier single solve (reproduces R/89 and earlier results).
+#   Callers pass the per-subset solver: xepa_cols(S, s, solver = fe); a bare
+#   fe_fun only works with the option off.
 # xEPA = Σ βj·column; β by ridge, nested LOSO over DEV seasons (32_xepa_v3.R).
 # Constants for season s always come from the other DEV seasons.
 #
 # Use:   source("R/xepa.R")          (DEV only)
-#   xepa_cols(S, s, fe_fun)   team columns for play subset S of season s;
-#                             fe_fun(v, w) -> list(off, def) (default fe2)
+#   xepa_cols(S, s, solver = fe)  team columns for play subset S of season s;
+#                             solver(S, v, w) -> list(off, def) (default fe2,
+#                             no ridge; weekly: fe = ridge 60)
 #   XEPA_FITS[[s]]$b          weights for season s (fit without s)
 #   XEPA_R$A / XEPA_R$B       harness ratings (views A and B)
 #   xepa_rating(M, s)         Σ β·column for a column matrix
@@ -146,8 +155,31 @@ xepa_values <- function(rows, s) {
   if (XEPA_BLK) { b <- BLK_SHIFT[[s]]; vo <- vo + b$vo; vd <- vd + b$vd }
   list(vo = vo, vd = vd)
 }
-xepa_cols <- function(S, s, fe_fun = NULL, raw = FALSE) {
-  if (is.null(fe_fun)) { Q <- prep_S(S, bv$w); fe_fun <- function(v, w) fe2(Q, v) }
+XEPA_OPP_TYPE <- isTRUE(getOption("xepa_opp_type", TRUE))
+OPP_TYPE <- case_when(pt == "pass" ~ 1L, pt == "run" ~ 2L, TRUE ~ 3L)
+fe_by_type <- function(S, solver) {
+  ty <- OPP_TYPE[S$rows]; subs <- map(1:3, \(t) sub_S(S, ty == t))
+  po <- factor(P$posteam[S$rows], S$teams); de <- factor(P$defteam[S$rows], S$teams)
+  function(v, w) {
+    ww <- w[S$rows]; vv <- v[S$rows]; off <- 0; def <- 0
+    for (t in 1:3) { k <- ty == t; f <- solver(subs[[t]], v, w); mu <- sum(ww[k] * vv[k]) / sum(ww[k])
+      off <- off + as.vector(tapply(ww * k, po, sum, default = 0)) * (mu + f$off)
+      def <- def + as.vector(tapply(ww * k, de, sum, default = 0)) * (mu + f$def) }
+    off <- off / as.vector(tapply(ww, po, sum, default = 0)); def <- def / as.vector(tapply(ww, de, sum, default = 0))
+    lg <- sum(ww * vv) / sum(ww); off[!is.finite(off)] <- lg; def[!is.finite(def)] <- lg   # no plays yet (e.g. 2001 week-1 bye): league average
+    list(off = off - mean(off), def = def - mean(def))
+  }
+}
+xepa_cols <- function(S, s, fe_fun = NULL, raw = FALSE, solver = NULL) {
+  if (XEPA_OPP_TYPE) {
+    if (is.null(solver)) {
+      if (!is.null(fe_fun)) stop("xepa_cols: with opponent adjustment by play type, pass solver = function(S, v, w), not fe_fun")
+      solver <- \(S, v, w) fe2(prep_S(S, w), v)
+    }
+    fe_fun <- fe_by_type(S, solver)
+  } else if (is.null(fe_fun)) {
+    fe_fun <- if (is.null(solver)) { Q <- prep_S(S, bv$w); function(v, w) fe2(Q, v) } else \(v, w) solver(S, v, w)
+  }
   x <- xepa_values(S$rows, s); vo <- x$vo; vd <- x$vd
   of <- \(v) fe_fun(v, bv$w)$off; df <- \(v) -fe_fun(v, bv$w)$def
   m <- cbind(OFF = of(vo), DEF = df(vd), sack = df(vd * f_sack), incd = df(P$epa * depth * f_inc))
@@ -172,5 +204,6 @@ if (!isFALSE(XEPA_SS)) {
 }
 XEPA_FITS <- nested(list(x = XEPA_T), \(v) XCOLS)
 XEPA_R <- as_AB(XEPA_FITS, list(x = XEPA_T))
+if (!XEPA_OPP_TYPE) cli::cli_alert_warning("xEPA: opponent adjustment by play type OFF (pre-2026-12-12 version)")
 cli::cli_alert_info("xEPA (canonical) DEV r, view A: {round(mean(score(H, XEPA_R$A, 'A')$r), 4)}; view B: {round(mean(score(H, XEPA_R$B, 'B')$r), 4)}")
 cli::cli_alert_info("Weights (median over folds): {paste(XCOLS, round(map_dbl(XCOLS, \\(cn) median(map_dbl(XEPA_FITS, \\(f) f$b[cn]))), 2), sep = '=', collapse = ' ')}")

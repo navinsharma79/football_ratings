@@ -52,7 +52,7 @@ week_ratings <- function(s, w, bs = s) {        # bs: season whose LOSO xEPA wei
   S <- week_S(s, w); sc <- as.character(s)
   pl <- fe(S, P$epa); plain <- pl$off - pl$def
   wo <- fe(S, BASES$nfelo$v_off)$off; wd <- fe(S, BASES$nfelo$v_def)$def
-  M <- xepa_cols(S, sc, fe_fun = \(v, w) fe(S, v, w))
+  M <- xepa_cols(S, sc, solver = fe)
   b <- BETA[[as.character(bs)]]
   list(teams = S$teams, plain = setNames(plain, S$teams), def_plain = setNames(pl$def, S$teams), wepa_adj = setNames(wo - wd, S$teams),
        xepa = setNames(as.vector(M[, names(b)] %*% b), S$teams), srs = srs(s, w, S$teams))

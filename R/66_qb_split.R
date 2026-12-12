@@ -57,7 +57,7 @@ qb_part <- function(S, qv, b) {                       # β_OFF × FE_off(c), c =
 # --- preseason pieces: s−1 and s−2 without their QB part -------------------------------------------------------------
 pre_parts <- function(s0, bs) {                       # season s0's full-season rating minus its QB part (weights of season bs)
   S <- range_S(s0, 1, 99); b <- BETA[[as.character(bs)]]
-  M <- xepa_cols(S, as.character(s0), fe_fun = \(v, w) fe(S, v, w)); tot <- as.vector(M[, names(b)] %*% b)
+  M <- xepa_cols(S, as.character(s0), solver = fe); tot <- as.vector(M[, names(b)] %*% b)
   defp <- setNames(fe(S, P$epa)$def, S$teams)
   d <- dbw |> filter(season == s0, !(game_id %in% REST_GAMES)) |> with_e(defp)
   qv <- qb_vals(d, s0, 400)

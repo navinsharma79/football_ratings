@@ -2624,3 +2624,77 @@ Read: DVOA's weeks 5–8 edge comes from its documented scoring, mainly the big-
 that grows to 5 points at 40+ yards) on success-point values, with the phase-in protecting weeks 2–4; xEPA's EPA
 scoring is better from week 9 on. FO's published DVOA also holds a late-season signal beyond our rebuild and
 beyond xEPA that we haven't identified. None of this improves the blend.
+
+## Follow-ups to the DVOA gap (2026-12-12, `R/89`–`R/91`; machinery `R/_variant_lib.R`)
+
+User decisions after R/86–88: opponent adjustment by play type approved ("a no brainer"), with finer types to try; revisit
+the shape of long gains (diminishing value per yard); phase the third-down piece by week (user's idea: pull harder
+early); FO's late-season residual tabled. Scoring as R/86: Δr vs adopted xEPA on the weekly-DVOA games (weeks 5–8,
+2009–15), xEPA alone on all games by bucket, the adopted blend refit, full-season views A/B; DVOA and wEPA levels shown.
+
+**Play types (`R/89_opp_type.R`, `R/89b_opp_type_mix.R`).** Two-stage solve: coarse-type FE (pass / run / other) with a
+fixed intercept per fine type, then ridge-shrunk fine-type deviations; team = own mix × (type level + effects). t3
+reproduces R/86 opp_type exactly. nflfastR has no pass length/location before 2006 (passes stay one type there).
+
+| variant | full ΔA | full ΔB | DVOA 5–8 | xEPA 2–4 | 5–8 | 9–12 | 13–17 | 1–17 [95%] | blend 1–17 [95%] |
+|---|---|---|---|---|---|---|---|---|---|
+| t3 (pass/run/other) | +0.0004 | −0.0007 | +0.010 | +0.012 | +0.004 | +0.001 | −0.002 | +0.0037 [−0.001, +0.008] | +0.0007 [−0.001, +0.003] |
+| t3d (scrambles as passes) | +0.0001 | −0.0011 | +0.009 | +0.011 | +0.004 | 0.000 | −0.002 | +0.0031 | +0.0004 |
+| depth_100 (short/deep; in/out) | −0.0001 | −0.0045 | +0.002 | +0.030 | +0.001 | −0.003 | −0.001 | +0.0067 | +0.0025 |
+| user_300 (+ sideline/middle) | +0.0003 | −0.0049 | +0.006 | +0.027 | +0.003 | −0.004 | 0.000 | +0.0065 | +0.0023 |
+| full_100 (6 pass, 7 run cells) | +0.0008 | −0.0041 | +0.004 | +0.036 | +0.003 | −0.004 | +0.001 | +0.0090 [+0.001, +0.017] | +0.0035 [+0.0002, +0.007] |
+| t3, no play-mix credit | +0.0014 | −0.0015 | +0.006 | +0.002 | +0.002 | +0.001 | 0.000 | +0.0011 | +0.0012 |
+| full_100, no play-mix credit | −0.0025 | −0.0128 | −0.010 | −0.018 | −0.011 | −0.007 | −0.004 | −0.0101 | −0.0023 |
+
+Read:
+- Coarse play type: small and positive on xEPA alone (mostly weeks 2–4), neutral on the full season and the blend.
+- The finer types' large weeks 2–4 gain is not opponent adjustment. Without credit for the team's play mix, the finer
+  types lose everywhere (sample size, as the user expected). The gain comes from the play mix itself: type levels are
+  not shrunk, so a team's share of deep passes / outside runs enters at full weight while its team effects are
+  ridge-shrunk early. Weeks 2–8, margin ~ xEPA + mix differences: deep-pass share 18.8 points per unit (p 0.10); pass
+  share and outside-run share ≈ 0. Costs view B (−0.004) and weeks 9–12.
+- Candidate (user's call): early-season deep-pass share (aggressiveness) as its own signal, separate from the
+  opponent adjustment.
+
+**Big-play shape (`R/90_big_play_shape.R`, on t3).** Gains past a knee k counted at slope c (lin_k_c; c 0 = cap) or
+k + k·ln(1 + (g − k)/k) (log_k), valued as 1st & 10 at the shortened spot; weights refit.
+- Compressing from 10 or 20 yards hurts everywhere (lin_10_25 xEPA 1–17 −0.016, blend −0.006; lin_20_0 −0.005).
+- Knees of 30–40 help weeks 5–8 (+0.006 to +0.008; DVOA games +0.007 to +0.008) and cost weeks 9–17, so ≈ 0 overall
+  (log_30 +0.0008, blend +0.0006).
+- Compression in weeks 2–8 only (base weights): e_lin_30_50 +0.0011 [−0.002, +0.004], blend +0.0009 [−0.0005, +0.002];
+  weeks 2–4 still slightly negative.
+- Offense-only / defense-only / runs-only / passes-only: all within ±0.002.
+- Read: long gains carry real information; a gentle early-season compression above 30 yards is the most the data
+  supports, worth about +0.001 to the blend. Not recommended.
+
+**Third downs by week (`R/91_third_by_week.R`, on t3; weekly ratings only).** At the adopted pull (offense m 0.5),
+B = 0.13 after 2 games, 0.22 after 4, 0.36 after 8, 0.55 at 17: the empirical-Bayes weight already pulls hardest early.
+- Pulling harder is worse in every bucket and monotone: offense m 1 −0.0022 [−0.0034, −0.0010], m 2 −0.0040,
+  full pull −0.0069 [−0.010, −0.004]; m 2 in weeks 2–8 only −0.0021.
+- Pulling less helps: m 0.25 +0.0020 [+0.0005, +0.0036], positive in every bucket, blend +0.0006 [−0.0003, +0.0014].
+  Target-noise-aware B (early-down success is itself noisy early) +0.0017 [+0.0001, +0.0033].
+- No offense piece in weeks 2–8: weeks 5–8 +0.018 [+0.000, +0.038], weeks 2–4 −0.003; blend +0.0010 (n.s.). Both
+  pieces off early: DVOA games 5–8 +0.020, blend +0.0005.
+- Defense: m makes little difference; no pull helps weeks 2–8 and costs weeks 9–12 (−0.008).
+- Read: the data says the opposite of "pull harder early". Early third-down results carry more signal than the
+  formula credits, probably because the target (early-down success over a few games) is noisy too. Candidate (user's
+  call): offense pull m 0.25 in the weekly ratings, or the target-noise version (no new constant).
+
+Nothing else adopted; the coarse play type is adopted below.
+
+## Adopted: opponent adjustment by play type, pass/run/other (2026-12-12, user decision)
+
+`R/xepa.R` now runs the two-way FE separately for pass, run and other plays. A team's column is
+Σ_t (its own weighted share of type t) × (mu_t + effect_t), centered. Play-mix credit is kept, not shrunk.
+- Option `options(xepa_opp_type = FALSE)` restores the earlier version (R/86, R/89, R/89b set it).
+- API: callers now pass `solver = function(S, v, w)` (e.g. `solver = fe`) rather than `fe_fun`; the by-type wrapper
+  calls the solver once per type. Updated R/35, R/46, R/53, R/65, R/66, R/84, R/85, R/87. In R/53 the sample
+  multiplier reaches the per-type solves.
+- Teams with no plays yet (2001 week-1 bye, postponed week 2) get the league average for that week.
+- Reproduces R/89 t3 exactly: canonical weights and full-season r match to ~1e-14; weekly xEPA matches to 1e-14.
+- New weights (median over folds): OFF 41.82, DEF 32.21, sack 0.46, incd −32.13. Full-season view A 0.4265,
+  view B 0.3743.
+- Weekly files regenerated (R/36, R/37). Blend, all DEV: week 1 0.318, 2–4 0.361, 5–8 0.398, 9–12 0.408, 13–17 0.475,
+  1–17 0.392 (unchanged at three decimals; R/89 gain +0.0007). 2009–15: 0.394 vs nfelo_live 0.419.
+- xEPA alone, 1–17: +0.0037 [−0.001, +0.008] vs the previous xEPA (weeks 2–4 +0.012, 5–8 +0.004); DVOA games
+  weeks 5–8 +0.010. vs wEPA, all games: 0.367 vs 0.356 (previous xEPA 0.364).

@@ -36,7 +36,7 @@ stopifnot(length(drv_key) == nrow(P))
 
 week_feats <- function(s, w) {
   S <- week_S(s, w); sc <- as.character(s); b <- BETA[[sc]]
-  xr <- \(mult) { M <- xepa_cols(S, sc, fe_fun = \(v, wt) fe(S, v, wt * mult)); as.vector(M[, names(b)] %*% b) }
+  xr <- \(mult) { M <- xepa_cols(S, sc, solver = \(S2, v, wt) fe(S2, v, wt * mult)); as.vector(M[, names(b)] %*% b) }
   xe <- xr(1); xb <- xr(m_blow); xc <- xr(m_close)
   f_sr <- fe(S, suc, w_sc); sr <- f_sr$off - f_sr$def
   x <- xepa_values(S$rows, sc); r <- S$rows; k <- in_drv[r]

@@ -41,7 +41,7 @@ if (!file.exists(OUTF)) {
     wks <- sort(unique(gsched$week[gsched$season == s])); wks <- wks[wks >= 2]
     out <- map_dfr(wks, function(w) {
       S <- week_S(s, w)
-      Ma <- xepa_cols(S, sc, fe_fun = \(v, ww) fe(S, v, ww)); Mu <- xepa_cols(S, sc, fe_fun = \(v, ww) fe_un(S, v, ww))
+      Ma <- xepa_cols(S, sc, solver = fe); Mu <- xepa_cols(S, sc, solver = fe_un)
       r <- S$rows[f_st[S$rows]]
       st <- setNames(rep(0, S$nt), S$teams)
       so <- tapply(P$epa[r], factor(P$posteam[r], S$teams), sum, default = 0); sd_ <- tapply(P$epa[r], factor(P$defteam[r], S$teams), sum, default = 0)
