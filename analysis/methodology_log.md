@@ -2429,3 +2429,27 @@ The adopted smooth fade refits its weights on every R/46 run; this checks K afte
   9–17. Effective weights barely move (xEPA after 4 games 0.77 at K 16, 0.75 at K 64).
 - QB weights unchanged across K (qbv 0.48, qbc −1.09 to −1.12).
 Read: the fade needs no change after the xEPA updates. Keep K 16.
+
+## wEPA added to the metric table (2026-12-12, `R/60_metric_cross.R`)
+
+User: compare xEPA with nfelo's wEPA (its in-season part) as well as DVOA whenever xEPA changes. wEPA here = nfelo's
+15 factors + ±10 cap (_wepa.R), offense − defense, same two-way opponent adjustment as EPA and xEPA.
+Predicting future margin (team level): split half wEPA 0.554 / xEPA 0.561; late season (15 seasons) 0.501 / 0.507;
+late season (7 DVOA seasons) 0.484 / 0.484 (DVOA 0.475); next season 0.404 / 0.424 (DVOA 0.423). Self-prediction:
+split half 0.585 / 0.594; late season 0.500 / 0.487 (15 seasons 0.499 / 0.487). wEPA → late DVOA 0.514, xEPA 0.513.
+Same-season r(wEPA, xEPA) 0.961. Game level (view A): xEPA 0.426, wEPA 0.422 (R/31).
+Read: within a season xEPA's edge over wEPA on margin is small (0.000–0.007); the clear edge is into the next season
+(+0.020), where wEPA trails even plain EPA (0.409). wEPA repeats itself better late in the season than xEPA does.
+
+## Separate fade speeds (2026-12-12, `R/82_fade_separate.R`; doc thread "Fade")
+
+Variants vs the adopted one-K fade, each K by inner LOSO, DEV 2003–15, rest games out:
+- sepK (pre fades with Kp, xEPA grows with Kx, each 2–64): picks Kp 4–16 (mostly 8), Kx 32–64. Surface flat
+  (0.415–0.417). Δ 1–17 −0.0002 [−0.0008, +0.0005]; weights at the modal 8/64 almost the same as adopted
+  (pre 0.62 after 4 games vs 0.64; xEPA 0.76 vs 0.77).
+- qbfade (adds qbv·h, qbc·h): qbv weight grows with games played (≈ −0.2 after 1 game, 0.12 after 4, 0.43 after 8,
+  0.82 after 16; adopted flat 0.485); qbc steady (−0.9 to −1.2). Δ 1–17 −0.0002 [−0.0016, +0.0014].
+- sepK_qb: Δ −0.0004 [−0.0018, +0.0010].
+Nothing beats the adopted fade; 6–8 of 13 seasons positive. The QB-weight shape is notable: an early-season
+starter change is priced at about zero by qbv, the late one at 0.8 — but letting it vary does not predict better.
+Read: keep the adopted fade.

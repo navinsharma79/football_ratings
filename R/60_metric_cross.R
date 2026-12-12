@@ -9,6 +9,8 @@
 #   ypp     yards per scrimmage play, offense − defense, two-way FE opp-adjusted
 #   dvoa    FO total DVOA (external; only some windows exist)
 #   epa     plain EPA per play, offense − defense, two-way FE opp-adjusted
+#   wepa    nfelo's wEPA (its in-season part: 15 factors + ±10 cap, _wepa.R), offense −
+#           defense, same opp adjustment (added 2026-12-12, user: compare xEPA with wEPA too)
 #   xepa    canonical xEPA (R/xepa.R), weights fit without the season
 #
 # Three windows (predictor window → target window):
@@ -28,6 +30,10 @@
 source(file.path(Sys.getenv("FOOTBALL_RATINGS_ROOT", "/home/sb/football_ratings"), "R", "xepa.R"))
 stopifnot(H_SPLIT == "DEV")
 
+stopifnot(all(WEPA_PBP_COLS %in% names(P)))
+WV <- local({ f <- add_wepa_factors(P |> select(all_of(WEPA_PBP_COLS)), WEPA_W)
+  cl <- function(x) pmin(pmax(x, -WEPA_CAP), WEPA_CAP)
+  list(off = cl(P$epa * Reduce(`*`, f[paste0("f_", WEPA_OFF_FEATURES)])), def = cl(P$epa * Reduce(`*`, f[paste0("g_", WEPA_DEF_FEATURES)]))) })
 ydg <- if_else(is_scrim, coalesce(P$yards_gained, 0), 0); wsc <- as.numeric(is_scrim)
 TGx <- H$TG |> mutate(inA = game_id %in% unique(P$game_id[P$inA]))
 
@@ -42,13 +48,14 @@ rows_S <- function(s, rows) {
 metrics <- function(s, rows, games) {                 # games: TG rows (season s) in the window
   S <- rows_S(s, rows); sc <- as.character(s)
   ep <- fe_season(S, P$epa, NULL); yp <- fe_season(S, ydg, wsc)
+  we <- fe_season(S, WV$off, NULL)$off - fe_season(S, WV$def, NULL)$def
   xe <- xepa_rating(xepa_cols(S, sc), sc)
   mg <- games |> group_by(team) |> summarise(margin = mean(margin))
   tibble(season = s, team = S$teams, margin = mg$margin[match(S$teams, mg$team)],
-         ypp = yp$off - yp$def, epa = ep$off - ep$def, xepa = as.vector(xe))
+         ypp = yp$off - yp$def, epa = ep$off - ep$def, wepa = we, xepa = as.vector(xe))
 }
 
-M <- c("margin", "ypp", "dvoa", "epa", "xepa")
+M <- c("margin", "ypp", "dvoa", "epa", "wepa", "xepa")
 cross <- function(X, Y) {                             # X, Y: tibbles (season, team, metrics); r within season
   d <- inner_join(X, Y, by = c("season", "team"), suffix = c(".x", ".y"))
   m <- intersect(M, intersect(names(X), names(Y)))
