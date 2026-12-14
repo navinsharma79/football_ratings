@@ -2698,3 +2698,93 @@ Nothing else adopted; the coarse play type is adopted below.
   1–17 0.392 (unchanged at three decimals; R/89 gain +0.0007). 2009–15: 0.394 vs nfelo_live 0.419.
 - xEPA alone, 1–17: +0.0037 [−0.001, +0.008] vs the previous xEPA (weeks 2–4 +0.012, 5–8 +0.004); DVOA games
   weeks 5–8 +0.010. vs wEPA, all games: 0.367 vs 0.356 (previous xEPA 0.364).
+
+## Early-season deep-pass share (2026-12-12, `R/92_deep_share.R`; log `data/processed/logs/deep_share.log`)
+
+R/89b lead: weeks 2–8 margin ~ xEPA + play-mix differences gave deep-pass share +18.8 (p 0.10). Tested as its own
+term on the adopted xEPA (pass/run/other). pass_length is missing 2001–05 (87–94% known from 2006), so 2006–15 only;
+the base blend was refit on the same seasons. Feature: offense deep share through the previous week, home − away,
+shrunk to the league rate by empirical-Bayes pseudo-counts (k 267 attempts; 507 plays; defense faced 631).
+- Weeks 2–8 correlations: deep share (per attempt) vs margin 0.016; vs xEPA −0.003; vs QB terms ≈ 0.
+- Blend + deep·h (fade, K 16 picked): 1–17 +0.0005 [−0.002, +0.003]; weeks 2–4 −0.002, 13–17 +0.003.
+  deep + deep·h: −0.0002. Share of plays: −0.0004 / −0.0011. Defense faced: −0.0005 / −0.0013.
+- xEPA + deep (LOSO lm, weeks 2–17): +0.0016 [−0.002, +0.006]; weeks 2–4 −0.0025, 5–17 about +0.003. Coefficient
+  steady across folds (23–34 points per unit share), but the share differences are small, so little r moves.
+  DVOA games 2009–15, 2–17: +0.003 (n.s.).
+- Levels 2006–15, 1–17: blend 0.396 either way; xEPA 0.371, + deep 0.373; wEPA 0.363.
+- Read: no early-season signal. Whatever drove the fine play-type gain in weeks 2–4 (R/89) is not deep-pass share as
+  such. Not recommended.
+
+## FO's forecasts: DAVE and weighted DVOA vs the blend (2026-12-12, `R/94_dave_weighted.R`; log `data/processed/logs/dave_weighted.log`)
+
+User: compare with FO's forecasting versions, not just total DVOA. The parser (`R/_dvoa_parse.R`) now also reads
+DAVE (preseason projection blended with DVOA, printed until weighted DVOA takes its slot around week 8);
+dvoa_weekly.csv regenerated, other columns unchanged. DAVE through weeks 1–7: 2009–15 most weeks (2014–15 all;
+2011 4, 6, 7), 2006–08 week 7 only. r(DAVE, DVOA) 0.49 after week 1, 0.94 after week 4, 0.99 after week 7.
+Weighted DVOA: weeks 8–17 (a few earlier). Game in week w uses FO's table through w−1; rest games out; DEV only.
+
+2009–15, games where FO's number exists (FO best = DAVE, else weighted, else total):
+
+| | 2–4 | 5–8 | 9–12 | 13–17 |
+|---|---|---|---|---|
+| FO best (DAVE / weighted) | 0.121 | 0.382 | 0.363 | 0.456 |
+| total DVOA | 0.159 | 0.354 | 0.365 | 0.455 |
+| xEPA | 0.152 | 0.332 | 0.383 | 0.462 |
+| wEPA | 0.194 | 0.306 | 0.382 | 0.464 |
+| blend | 0.275 | 0.402 | 0.406 | 0.473 |
+| nfelo | 0.350 | 0.430 | 0.405 | 0.466 |
+
+- DAVE vs total DVOA: weeks 5–8 +0.028 [+0.005, +0.052]; weeks 2–4 −0.038 (153 games, 6 seasons; n.s.).
+- Blend vs DAVE: weeks 2–4 +0.155 [+0.058, +0.245], 5–8 +0.019 [−0.031, +0.066]. nfelo vs DAVE: +0.229 / +0.048.
+- Weighted vs total DVOA, weeks 9–17: −0.002 / 0.000 (r between them 0.99). Weighting doesn't improve DVOA's
+  prediction here. Blend vs weighted: 9–12 +0.044 [−0.001, +0.091], 13–17 +0.018 (n.s.).
+- Blend vs FO best, all buckets: +0.052 [+0.023, +0.079]; nfelo vs FO best +0.071.
+- Added to the blend (LOSO): DAVE −0.020 (weeks 2–4 −0.052, overfit on few games; 5–8 +0.002); weighted −0.000;
+  FO best −0.005. Added to xEPA alone: weeks 5–8 +0.030 [+0.013, +0.050], as R/83.
+- Late residual: weeks 9–17, margin ~ xEPA + DVOA: DVOA 2.2 (p 0.03); ~ xEPA + weighted: 2.3 (p 0.01); with both,
+  neither is significant (collinear). Weighting does not explain FO's late signal; it is common to both versions.
+- Read: FO's forecasts don't change the picture. DAVE beats pure DVOA in weeks 5–8 (preseason information), but
+  the blend matches DAVE there and is far ahead in weeks 2–4. Weighted DVOA predicts like total DVOA. Nothing from FO
+  adds to the blend; nfelo remains the benchmark to close in weeks 1–8.
+
+## Which play-mix piece drove the fine types' weeks 2–4 gain (2026-12-12, `R/93_mix_pieces.R`; log `data/processed/logs/mix_pieces.log`)
+
+User asked after R/92. `fe_types` gained `keep` (fine types whose own level is kept; the rest of that coarse type
+share their weighted mean) and `side` (mix credit on offense, defense or both). Weekly-only variants on the depth
+split (short / deep / no-depth passes; inside / outside / unknown runs; lam_f 100) with the adopted t3 weights;
+dq_all reproduces R/89 depth_100 to 0.000 in weeks 2–4. Δr of xEPA alone vs adopted (t3), weeks 2–4 [95%]:
+- dq_all +0.018 [−0.003, +0.038]; dq_none (fine deviations, no within-type mix credit) −0.011. Relative to dq_none,
+  the mix pieces add: pass levels +0.020, deep vs other passes +0.017, runs +0.010, no-depth passes (mostly sacks)
+  +0.007; mix credit on offense only +0.009, defense only +0.005, both +0.029. No single piece carries it.
+- By era: 2003–05 (no pass depth; only the run split acts) dq_all +0.026, dq_none +0.014; 2006–15 dq_all +0.016,
+  dq_none −0.018. The fine deviations alone flip sign between eras.
+- Every version that gains in weeks 2–4 loses in 5–12 (dq_all −0.002 / −0.003); 1–17 at most +0.004.
+- Read: the weeks 2–4 gain is diffuse: a little from each piece of play mix, needing both sides at once, not
+  additive, and inside the noise of each piece. It is not sacks (no-depth passes are the weakest piece) and not deep
+  passing by itself (R/92). No clean early-season signal to build on; finer play types closed.
+
+## Fully separate opponent adjustment by fine play type (2026-12-13/14, `R/95_opp_sep_fine.R`; log `data/processed/logs/opp_sep.log`)
+
+User: adjust each fine type on its own, as t3 does for pass and run (R/89 shrank fine types toward pass/run). Each
+fine type its own two-way solve, no pull toward the team's pass or run rating; unknown-gap runs folded into inside
+(depth/user) or middle (full) runs; sep_full uses a 1-play ridge in the full-season solve (a team can lack a run-gap
+cell in half a season). *_nolev: same solves, each type's level set to its pass/run/other mean, so only the opponent
+adjustment differs from t3. Weights refit; Δr vs t3 (adopted), all DEV:
+
+| variant | full ΔA [95%] | ΔB | DVOA 5–8 | xEPA 2–4 | 5–8 | 9–12 | 13–17 | 1–17 [95%] | blend 1–17 |
+|---|---|---|---|---|---|---|---|---|---|
+| sep_depth | −0.0044 [−0.007, −0.002] | −0.001 | −0.009 | +0.007 | +0.001 | −0.008 | −0.006 | −0.0017 [−0.011, +0.007] | −0.0005 |
+| sep_user | −0.0041 [−0.007, −0.001] | −0.000 | −0.007 | +0.001 | +0.006 | −0.014 | −0.008 | −0.0035 | −0.0017 |
+| sep_full | −0.0048 [−0.009, −0.001] | −0.004 | −0.024 | −0.008 | +0.002 | −0.023 | −0.014 | −0.0106 | −0.0047 |
+| sep_depth_nolev | −0.0084 | −0.001 | −0.017 | −0.013 | −0.018 | −0.005 | −0.009 | −0.0110 [−0.019, −0.003] | −0.0043 |
+| sep_user_nolev | −0.0084 | +0.000 | −0.016 | −0.016 | −0.015 | −0.011 | −0.011 | −0.0131 [−0.022, −0.003] | −0.0058 |
+| sep_full_nolev | −0.0101 | −0.004 | −0.033 | −0.048 | −0.026 | −0.018 | −0.018 | −0.0275 [−0.042, −0.013] | −0.0112 |
+
+- 2006–15 only (pass depth/location recorded): same picture (sep_depth 1–17 −0.0017, sep_full −0.0120, nolev −0.011
+  to −0.029).
+- Levels, all games 1–17: xEPA t3 0.367, sep_depth 0.366, sep_user 0.364, sep_full 0.357; wEPA 0.356. Blend t3
+  0.392, sep 0.387–0.391.
+- Read: fully separate fine-type adjustment is worse than pass/run/other everywhere that counts: full season view A
+  (significant for all), weeks 9–17, the DVOA games and the blend; the finer the split, the worse. The adjustment
+  alone (nolev) loses significantly; the only early gain (sep_depth weeks 2–4 +0.007) is again play-mix credit.
+  Too few plays per fine type per team for a separate opponent adjustment. Confirms R/89; finer types closed.

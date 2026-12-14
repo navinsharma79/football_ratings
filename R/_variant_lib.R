@@ -63,7 +63,13 @@ fe_fit <- function(S, v, w, ridge, ft = NULL) {
   a <- if (is.null(ex)) 0 else c(0, tail(co, ncol(ex)))
   list(off = off - mean(off), def = def - mean(def), fitted = as.vector(X %*% co), a = a)
 }
-fe_types <- function(S, ty, ridge_c, lam_f = Inf, mix = "fine") {   # mix "none": no credit for the play mix (diagnostic)
+# mix "none": no credit for the play mix at all (diagnostic). keep (R/93): fine types whose own level is kept; the
+# others in the same coarse type share their weighted mean level, so only the kept types' share earns mix credit
+# within that coarse type (the pass/run/other split keeps its credit). side (R/93): which column gets the within-type
+# mix credit ("off", "def", "both").
+# lev (R/95): a coarser grouping of plays (e.g. TY$t3$coarse); each type's level is set to its group's mean, so a
+# team gets no credit for its mix within the group (isolates the opponent adjustment of fully separate fine types).
+fe_types <- function(S, ty, ridge_c, lam_f = Inf, mix = "fine", keep = NULL, side = "both", lev = NULL) {
   co <- ty$coarse[S$rows]; fi <- ty$fine[S$rows]
   po <- factor(P$posteam[S$rows], S$teams); de <- factor(P$defteam[S$rows], S$teams)
   function(v, w) {
@@ -75,12 +81,17 @@ fe_types <- function(S, ty, ridge_c, lam_f = Inf, mix = "fine") {   # mix "none"
       sh <- as.vector(tapply(ww[kc], ft, sum, default = 0)); sh <- sh / sum(sh)
       lvl <- setNames(mu + f1$a - sum(sh * f1$a), levels(ft))
       if (mix == "none") lvl[] <- sum(ww * vv) / sum(ww)
+      if (!is.null(lev)) { lv <- lev[S$rows]; g <- unique(lv[kc]); stopifnot(length(g) == 1); k2 <- lv == g
+        lvl[] <- sum(ww[k2] * vv[k2]) / sum(ww[k2]) }
+      if (!is.null(keep)) { j <- !(levels(ft) %in% keep); if (any(j)) lvl[j] <- sum(sh[j] * lvl[j]) / sum(sh[j]) }
+      flat <- lvl; flat[] <- mu                              # no within-type credit (the side left out)
+      lo <-if (side %in% c("both", "off")) lvl else flat; ld <- if (side %in% c("both", "def")) lvl else flat
       res <- numeric(nrow(P)); res[Sc$rows] <- vv[kc] - f1$fitted
       for (ff in levels(ft)) {
         kf <- kc & fi == ff
         dv <- if (is.finite(lam_f) && nlevels(ft) > 1 && sum(kf) >= 30) fe_season(sub_S(S, kf), res, w, ridge = lam_f) else list(off = 0, def = 0)
-        off <- off + as.vector(tapply(ww * kf, po, sum, default = 0)) * (lvl[[ff]] + f1$off + dv$off)
-        def <- def + as.vector(tapply(ww * kf, de, sum, default = 0)) * (lvl[[ff]] + f1$def + dv$def)
+        off <- off + as.vector(tapply(ww * kf, po, sum, default = 0)) * (lo[[ff]] + f1$off + dv$off)
+        def <- def + as.vector(tapply(ww * kf, de, sum, default = 0)) * (ld[[ff]] + f1$def + dv$def)
       }
     }
     off <- off / as.vector(tapply(ww, po, sum, default = 0)); def <- def / as.vector(tapply(ww, de, sum, default = 0))
@@ -92,7 +103,8 @@ fe_types <- function(S, ty, ridge_c, lam_f = Inf, mix = "fine") {   # mix "none"
 xepa_cols_v <- function(S, s, v, ridge, wk = NA) {
   x <- xepa_values(S$rows, s); x$w <- bv$w
   if (!is.null(v$mod)) x <- v$mod(x, S$rows, s, wk)
-  fe_fun <- if (!is.null(v$types)) fe_types(S, v$types, ridge, v$lam_f %||% Inf, v$mix %||% "fine") else
+  rc <- if (ridge == 0) v$ridge0 %||% 0 else ridge   # ridge0 (R/95): small full-season ridge for cells a team may not have
+  fe_fun <- if (!is.null(v$types)) fe_types(S, v$types, rc, v$lam_f %||% Inf, v$mix %||% "fine", v$keep, v$side %||% "both", v$lev) else
     if (ridge > 0) \(vv, w) fe_season(S, vv, w, ridge = ridge) else { Q <- prep_S(S, x$w); \(vv, w) fe2(Q, vv) }
   of <- \(vv) fe_fun(vv, x$w)$off; df <- \(vv) -fe_fun(vv, x$w)$def
   m <- if (!is.null(v$core)) v$core(x, of, df) else cbind(OFF = of(x$vo), DEF = df(x$vd))

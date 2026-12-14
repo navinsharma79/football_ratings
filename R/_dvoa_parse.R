@@ -50,6 +50,7 @@ parse_file <- function(path) {
     def_dvoa   = pct(first_col(t, c("DEFENSEDVOA", "DEF.DVOA"))),
     st_dvoa    = pct(first_col(t, c("S.T.DVOA", "SPECIALDVOA", "SPECIALVOA"))),
     wei_dvoa   = pct(wei),
+    dave       = pct(first_col(t, c("TOTALDAVE", "DAVE"))),     # FO's preseason projection blended with DVOA (early weeks)
     wins = as.integer(wl[, 2]), losses = as.integer(wl[, 3]), ties = coalesce(as.integer(wl[, 4]), 0L)
   )
 }

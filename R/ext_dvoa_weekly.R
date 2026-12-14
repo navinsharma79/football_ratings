@@ -16,7 +16,9 @@
 #
 # Output: data/external/dvoa/dvoa_weekly.csv
 #   season, through_week, team, total_dvoa, off_dvoa, def_dvoa, st_dvoa,
-#   wei_dvoa, games, source_file
+#   wei_dvoa, dave, games, source_file
+# dave: FO's DAVE (preseason projection + DVOA), printed in early weeks before
+# weighted DVOA takes its place (about week 8)
 # =============================================================================
 
 library(tidyverse)
@@ -43,7 +45,7 @@ wk <- identified |> bind_rows() |>
   filter(ts == min(ts)) |> filter(source_file == min(source_file)) |>
   ungroup() |>
   mutate(games = wins + losses + ties) |>
-  select(season, through_week, team, total_dvoa, off_dvoa, def_dvoa, st_dvoa, wei_dvoa, games, source_file) |>
+  select(season, through_week, team, total_dvoa, off_dvoa, def_dvoa, st_dvoa, wei_dvoa, dave, games, source_file) |>
   arrange(season, through_week, team)
 
 bad <- wk |> filter(if_any(c(total_dvoa, off_dvoa, def_dvoa), is.na))
@@ -52,5 +54,5 @@ resid <- with(wk |> filter(!is.na(st_dvoa)), total_dvoa - (off_dvoa - def_dvoa +
 cli::cli_alert_info("max |total − (off − def + st)| = {round(max(abs(resid)), 4)}")
 cov <- wk |> distinct(season, through_week) |> group_by(season) |> summarise(weeks = paste(sort(through_week), collapse = " "), n = n())
 print(cov, n = Inf, width = 200)
-write_csv(wk |> mutate(across(ends_with("dvoa"), \(x) round(x, 4))), file.path(DVOA_DIR, "dvoa_weekly.csv"))
+write_csv(wk |> mutate(across(c(ends_with("dvoa"), dave), \(x) round(x, 4))), file.path(DVOA_DIR, "dvoa_weekly.csv"))
 cli::cli_alert_success("Wrote dvoa_weekly.csv ({nrow(wk)} team-weeks, {nrow(cov)} seasons)")
