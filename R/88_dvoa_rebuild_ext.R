@@ -16,6 +16,7 @@
 # DEV 2003–15 weekly; rest games out. Output: dvoa_rebuild_ext_dev.parquet
 # =============================================================================
 
+options(home_terms = FALSE)   # blend without the 2026-12-15 home-field terms, as run
 options(dvoa_rev_lib = TRUE)
 source(file.path(Sys.getenv("FOOTBALL_RATINGS_ROOT", "/home/sb/football_ratings"), "R", "87_dvoa_reverse.R"))
 FIT <- readRDS(file.path(PROJ_ROOT, "data", "processed", "dvoa_reverse_fit_dev.rds")); TH_FO <- FIT$TH_FO

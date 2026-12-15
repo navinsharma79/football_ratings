@@ -2788,3 +2788,99 @@ adjustment differs from t3. Weights refit; Δr vs t3 (adopted), all DEV:
   (significant for all), weeks 9–17, the DVOA games and the blend; the finer the split, the worse. The adjustment
   alone (nolev) loses significantly; the only early gain (sep_depth weeks 2–4 +0.007) is again play-mix credit.
   Too few plays per fine type per team for a separate opponent adjustment. Confirms R/89; finer types closed.
+
+## R/60 metric table rerun with the pass/run/other xEPA (2026-12-15)
+
+xEPA as predictor of future margin: split half 0.562 (was 0.561), late season 0.506 (15 seasons; was 0.507) and 0.483
+(7 DVOA seasons; was 0.484), next season 0.424 (unchanged). wEPA 0.554 / 0.501 / 0.484 / 0.404; DVOA – / – / 0.475 /
+0.423. Other rows identical. Read: the play-type adjustment is neutral at this level; its gain was weekly (weeks 2–4).
+
+## Third-down offense pull: grid 0–0.5 (2026-12-15, `R/91_third_by_week.R`)
+
+User: is anything between 0.25 and 0.5 better? Weekly ratings only. Δr vs m 0.5 (season r, weeks 1–17, averaged):
+m 0 / 0.1 / 0.15 / 0.2 / 0.25 / 0.3 / 0.35 / 0.4 / 1: xEPA +0.0037 / +0.0039 / +0.0033 / +0.0028 / +0.0022 / +0.0017 /
++0.0012 / +0.0008 / −0.0025; blend +0.0007 / +0.0012 / +0.0011 / +0.0009 / +0.0008 / +0.0007 / +0.0005 / +0.0003 / −0.0010.
+- Smooth, best near 0.1; no interior peak between 0.25 and 0.5.
+- m picked leave-one-season-out: blend +0.0012 (se 0.0010; 0.1 in every fold), xEPA +0.0020 (se 0.0020).
+- Read: leans toward a lighter pull, not clearly above noise. Recommendation (user's call): keep 0.5; 0.25 as a VAL side test.
+
+Big-play shape (R/90): dropped (user, 2026-12-15).
+
+## Home-field terms: rest, body clock, cold, division (2026-12-15, `R/96_home_terms.R`)
+
+User approved testing four game-level terms on the blend (xEPA unchanged), plus PIT/GB/SEA, which the user named as strong
+home fields before seeing their numbers. Ridge on the terms, lambda inner LOSO, outer LOSO 2003–15, rest games out.
+Descriptives (2001–15): league home margin 2.52 (2.80 / 2.12 / 2.64 by five seasons; no trend); stadium-to-stadium sd of the
+true edge ≈ 0.45, odd/even seasons r −0.14. Extra edge: SEA +1.8 (se 0.9), GB +1.4 (0.9), PIT +0.5 (0.8), ARI +1.1 (1.0);
+the three together +1.25 (0.5). Conditions, teams held fixed: pass EPA in wind > 15 mph −0.065 (t −5.5) vs good outdoor
+weather, indoors −0.017 (t −1.8); FG indoors better than good outdoor weather (logit +0.135, p 0.03), wind −0.405.
+
+| Δr vs blend | 1 | 2–4 | 5–8 | 9–12 | 13–17 | 1–17 [95%] | ΔMSE (se) |
+|---|---|---|---|---|---|---|---|
+| rest (wk 2+) | 0 | +0.003 | +0.001 | +0.002 | −0.001 | +0.0010 [−0.002, +0.003] | −0.24 (0.32) |
+| west (1pm ET or earlier) | +0.004 | +0.001 | +0.002 | +0.001 | −0.001 | +0.0012 [−0.002, +0.004] | −0.12 (0.23) |
+| cold (climate normal) | +0.010 | +0.001 | +0.001 | 0.000 | 0.000 | +0.0024 [+0.001, +0.005] | +0.05 (0.17) |
+| div | −0.009 | +0.002 | +0.006 | +0.002 | −0.002 | −0.0001 [−0.005, +0.004] | −0.23 (0.21) |
+| loud3 | +0.020 | +0.003 | −0.002 | +0.004 | +0.002 | +0.0053 [−0.000, +0.012] | −0.47 (0.31) |
+| four | +0.009 | +0.007 | +0.011 | +0.006 | −0.003 | +0.0061 [+0.000, +0.012] | −0.79 (0.53) |
+| five | +0.021 | +0.010 | +0.009 | +0.008 | −0.001 | +0.0093 [+0.002, +0.016] | −1.12 (0.63) |
+
+- Unpenalized points: rest +0.29/day (t 2.9), west +2.17 (t 2.3), cold +0.27 per 10F (t 1.3), div −1.07 (t −2.2), loud3 +2.47
+  (t 2.9). Shrunk in the joint fit: +0.20, +1.6, +0.2–0.3, −0.8, +1.9.
+- Levels 1–17, 2003–15: blend 0.392, four 0.398, five 0.401, spread 0.413. 2009–15: 0.394 / 0.398 / 0.403, nfelo 0.419.
+- Cold's r gain is mostly week 1, i.e. a smaller edge at hot stadiums in September, and its MSE does not improve.
+- Caveats: the four terms were picked after about 20 splits of our DEV misses, so DEV flatters them; better in only 8 of 13
+  seasons. loud3's reputation was partly earned in these seasons.
+- Fade speed: with the pass/run/other xEPA the blend's own inner LOSO now picks K 16 in 9 folds and 8 in 2011–14 (R/81's
+  "16 in all 13" predates that change).
+- Nothing adopted; user's call.
+
+## Every stadium, rest type, travel (2026-12-15, `R/97_stadium_rest_travel.R`)
+
+User, after R/96: every stadium 2001–15 with noisy ones pulled toward 0; bye vs a few extra days vs short week instead of
+points per day; longer travel (cross-country, international) on offense and defense.
+
+**Stadiums.** Mixed model on 3,798 games: season home edge + team-season strength (diffuse, i.e. home vs road of the same team)
++ random stadium edge, REML. First version shrank team strengths too, and lasting good/bad teams leaked into their stadiums
+(NE raw −0.5 → +1.4; sd 1.40, p 0.003): wrong, discarded. Corrected: true stadium sd 0.96 points (p 0.09; 0.4–1.3 leaving one
+season out), so 15 seasons keep about 40% of a raw edge. Top: BAL +1.0, SEA +0.7, STL +0.7, MIN +0.7, GB +0.6; bottom: CAR −1.0,
+WAS −0.7, OAK −0.6, ATL −0.5, PHI −0.5; PIT +0.3, ARI +0.4; every posterior se ≈ 0.8–0.9. This supersedes R/96's moment estimate (sd 0.45).
+Held out: stadium edges +0.0008 [−0.003, +0.005] on the blend, MSE +0.24 (se 0.32, worse); on top of the four terms +0.0008 and
+a smaller MSE gain (−0.55 vs −0.77). loud3 in the blend stays +2.2 to +2.4 (se 1.2) with team-quality controls, against +1.25 (0.5)
+from scores.
+
+**Rest.** Points on top of the blend: bye +1.94 (se 0.72), mini-bye (9–11 days) +0.23 (0.86), 6 days −0.27 (0.68). Short weeks (≤ 5 days)
+hit both teams in all but 3 of about 130 games: not testable. EPA/play: bye offense +0.019 (t 2.7), bye defense −0.014 (t −2.0).
+Bye flag vs points per day: same held-out r (Δ −0.0001).
+
+**Travel.** Points: per 1,000 miles +0.65 (se 0.37); over 2,000 miles +0.93 (0.81); visitor 2+ zones east +2.27 (0.74), of which kickoff
+≤ 1pm ET +2.64 (0.85, n 300) and later +0.19 (1.47, n 90); 2+ zones west +1.04 (0.75). Miles add nothing once west is in (+0.19, se 0.44).
+EPA/play (same team elsewhere as reference): 2+ zones east offense −0.036 (t −2.4), defense +0.028 worse (t 1.9); over 2,000 miles
+offense +0.006 (n.s.), defense +0.024 worse (t 2.5). Abroad: 15 games, no readable effect. Held out: miles +0.0002, long −0.0011,
+zones +0.0026 [−0.002, +0.007], west +0.0012.
+
+**Four terms with bye for days:** +0.0061 [+0.000, +0.012], MSE −0.77 (se 0.53); bye +1.45, west +1.6, cold +0.3, div −0.8 (shrunk).
+
+**EPA note.** nflfastR's EP model has home and roof as inputs, so EPA is net of the average home and dome effect (home minus away
+pass/run EPA ≈ 0.01 points per game against a 2.5-point margin). R/96's "indoors −0.017 pass EPA" is therefore not evidence that domes
+don't help passing; see yards/completions instead (logged below).
+Dome passing, teams and home field held fixed, vs good outdoor weather (≤ 10 mph, 50F+): completion +0.7 pct points (t 2.2), net yards
+per pass play +0.06 (t 1.0); wind > 15 mph −2.9 pct points (t −6.7), −0.45 yards (t −5.4). So a small dome help, a large wind cost.
+Nothing adopted; user's call.
+
+## Adopted: four home-field terms in the blend (2026-12-15, user decision)
+
+`R/_home_terms.R` (sourced by R/46) builds ht_bye, ht_west, ht_cold, ht_div; `stageB_smooth()` adds them, ridge-shrunk (lambda by inner
+LOSO, 1000 in every fold), K picked on the blend without them. `options(home_terms = FALSE)` restores the earlier blend; the studies that
+rebuild the blend by hand (R/53, 81, 82, 84–86, 88, 92, 96, 97) set it. R/97 asserts the adopted code equals its four_bye variant (< 1e-6).
+`_variant_lib.R` now scores variants on the adopted blend.
+- Weights (median over folds): bye +1.45, West Coast early +1.59, cold +0.30 per 10F below 60F, division −0.83, home 2.70 (2.54 without
+  the terms). Blend: pre −0.37 + 1.24·h, xEPA 2.38 − 1.69·h, qbv 0.50, qbc −1.09; K 16 in 9 folds, 8 in 2011–14.
+- 2003–15, weeks 1 / 2–4 / 5–8 / 9–12 / 13–17 / 1–17: 0.327 / 0.368 / 0.409 / 0.414 / 0.473 / 0.398 (was 0.392); spread 0.413.
+- 2009–15: 0.308 / 0.391 / 0.414 / 0.406 / 0.469 / 0.398 (was 0.394); nfelo 0.419, gap −0.0215 [−0.042, +0.004].
+- Third-down pull on the new blend: m 0.25 +0.0009, m 0.1 +0.0013, nested pick +0.0009 (se 0.0013). Same read as before.
+- Stadium edges not adopted: if the estimates were right (sd 0.96, reliability about 0.4) the MSE should fall by about 0.4; held out it rose
+  by 0.24 (se 0.32).
+
+**Decisions (user, 2026-12-15):** third-down offense pull stays at 0.5. Side tests for VAL look #2 (ask before running): new_oc, d_wr, third-down
+offense pull 0.25, stadium edges (R/97, shrunk).

@@ -25,6 +25,7 @@
 # deep coefficient by fold. Everything DEV; weekly ratings unchanged.
 # =============================================================================
 
+options(home_terms = FALSE)   # blend without the 2026-12-15 home-field terms, as run
 source(file.path(Sys.getenv("FOOTBALL_RATINGS_ROOT", "/home/sb/football_ratings"), "R", "_variant_lib.R"))
 DS <- 2006:2015
 stopifnot(all(G$season %in% SEAS), max(SEAS) <= 2015)

@@ -141,15 +141,7 @@ run_all <- function(V, dir, force = character(0)) {
 
 # --- scoring ------------------------------------------------------------------------------------------------------
 A_PRE <- stageA(c("p_xepa", "p2_tot", "qbp"))$pred
-blend_with <- function(xcol, D = G) {
-  X_of <- function(K) { h <- K / (K + D$n); cbind(pre = A_PRE, pre_h = A_PRE * h, xepa = D[[xcol]], xepa_h = D[[xcol]] * h, qbv = D$qbv, qbc = D$qbc, home = D$home) }
-  pred <- numeric(nrow(D))
-  for (s in SEAS) { tr <- D$season != s
-    inner <- map_dbl(FADE_KS, function(K) { X <- X_of(K); mean(map_dbl(setdiff(SEAS, s), function(i) {
-      a <- tr & D$season != i; b <- D$season == i; cf <- lm.fit(X[a, ], D$margin[a])$coefficients; cor(X[b, ] %*% cf, D$margin[b]) })) })
-    X <- X_of(FADE_KS[which.max(inner)]); cf <- lm.fit(X[tr, ], D$margin[tr])$coefficients; kk <- colnames(X) != "home"
-    pred[!tr] <- X[!tr, kk] %*% cf[kk] }
-  pred }
+blend_with <- function(xcol, D = G) { D$xepa <- D[[xcol]]; stageB_smooth(A_PRE, D) }   # adopted blend (R/46) with another xEPA column
 gkey <- \(s, w, t) paste(s, w, t)
 add_weekly <- function(G, RES) {
   Gw <- G$week >= 2

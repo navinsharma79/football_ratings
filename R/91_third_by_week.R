@@ -64,7 +64,8 @@ om <- \(m, tn = FALSE) \(r, s) third_off_m(r, s, m, tn)
 dm <- \(m) \(r, s) third_def_m(r, s, m)
 V <- list(
   base = list(refit = FALSE, types = TYPES_OVERRIDE),
-  off_m0 = sw(om(0)), off_m0.25 = sw(om(0.25)), off_m1 = sw(om(1)), off_m2 = sw(om(2)), off_mInf = sw(om(Inf)), off_none = sw("none"),
+  off_m0 = sw(om(0)), off_m0.1 = sw(om(0.1)), off_m0.15 = sw(om(0.15)), off_m0.2 = sw(om(0.2)), off_m0.25 = sw(om(0.25)),
+  off_m0.3 = sw(om(0.3)), off_m0.35 = sw(om(0.35)), off_m0.4 = sw(om(0.4)), off_m1 = sw(om(1)), off_m2 = sw(om(2)), off_mInf = sw(om(Inf)), off_none = sw("none"),
   def_m0 = sw(def = dm(0)), def_m0.5 = sw(def = dm(0.5)), def_m2 = sw(def = dm(2)), def_mInf = sw(def = dm(Inf)), def_none = sw(def = "none"),
   both_none = sw("none", "none"), off_tn = sw(om(0.5, TRUE)),
   off_m2_early = sw(om(2), early_only = TRUE), off_m0_early = sw(om(0), early_only = TRUE),
@@ -84,6 +85,18 @@ print(map_dfr(c(3, 5, 9, 13, 18), \(w) { r <- week_S(2010, w)$rows; C <- TE$CONS
   mutate(across(where(is.double), \(x) round(x, 3))))
 cli::cli_h2("r levels")
 print_levels(S1$LEV)
+# grid between 0 and 0.5 (user, 2026-12-15) and the same choice made honestly: m picked on the other seasons, scored on s
+cli::cli_h1("Offense pull m: grid, and m picked leave-one-season-out")
+MG <- c(off_m0 = 0, off_m0.1 = 0.1, off_m0.15 = 0.15, off_m0.2 = 0.2, off_m0.25 = 0.25, off_m0.3 = 0.3, off_m0.35 = 0.35, off_m0.4 = 0.4, base = 0.5, off_m1 = 1)
+GX <- S1$G
+for (pf in c("x_", "b_")) {
+  rs <- sapply(names(MG), \(nm) map_dbl(SEAS, \(s) { i <- GX$season == s; cor(GX[[paste0(pf, nm)]][i], GX$margin[i]) }))   # season x m
+  pk <- map_int(seq_along(SEAS), \(k) which.max(colMeans(rs[-k, , drop = FALSE])))
+  nest <- rs[cbind(seq_along(SEAS), pk)] - rs[, "base"]; se <- sd(nest) / sqrt(length(nest))
+  cat(if (pf == "x_") "\nxEPA alone" else "\nBlend", "(r by season, weeks 1-17, averaged)\n")
+  print(tibble(m = MG, r = round(colMeans(rs), 4), d_vs_0.5 = round(colMeans(rs - rs[, "base"]), 4), seasons_better = colSums(rs > rs[, "base"])))
+  cat("picked m by held-out season:", MG[pk], "\n"); cat(sprintf("nested pick vs m 0.5: %+.4f (se %.4f)\n", mean(nest), se))
+}
 write_parquet(S1$SUM, file.path(PROJ_ROOT, "data", "processed", paste0("third_week_summary_dev", if (is.null(TYPES_BASE)) "" else paste0("_", TYPES_BASE_NAME), ".parquet")))
 write_parquet(S1$DET, file.path(PROJ_ROOT, "data", "processed", paste0("third_week_detail_dev", if (is.null(TYPES_BASE)) "" else paste0("_", TYPES_BASE_NAME), ".parquet")))
 cli::cli_alert_success("Wrote third_week_summary_dev.parquet, third_week_detail_dev.parquet")

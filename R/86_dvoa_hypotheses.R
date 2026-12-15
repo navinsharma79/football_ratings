@@ -71,6 +71,7 @@
 #   data/processed/dvoa_hyp/<name>.rds; summary dvoa_hyp_summary_dev.parquet
 # =============================================================================
 
+options(home_terms = FALSE)   # blend without the 2026-12-15 home-field terms, as run
 options(xepa_opp_type = FALSE)                       # compares against xEPA before play-type adjustment (adopted after this test)
 options(preseason_lib = TRUE)
 source(file.path(Sys.getenv("FOOTBALL_RATINGS_ROOT", "/home/sb/football_ratings"), "R", "46_preseason_last.R"))

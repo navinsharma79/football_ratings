@@ -34,6 +34,9 @@
 # R/37 values; qbc is unchanged. options(preseason_qb_model = "old") before
 # sourcing reproduces the earlier QB terms. A QB prior swap (_qb_prior_swap.R,
 # R/69 tests) keeps that test's own terms; an output tag alone (R/78) does not.
+# Home-field terms (adopted 2026-12-15, R/96-97): bye, West Coast early kickoff,
+# cold and division (_home_terms.R) sit on top of the smooth blend, ridge-shrunk.
+# options(home_terms = FALSE) before sourcing reproduces the blend without them.
 # Library use: options(preseason_lib = TRUE) gives G (with p_off, p_def,
 # p_tot, p2_tot, pl_tot, n), PRI, stageA(), stageB(), stageB_smooth() (the adopted
 # blend) without running the tests.
@@ -112,15 +115,31 @@ if (isTRUE(REST_FILTER)) {                             # after n: games played s
   G <- G |> filter(!(game_id %in% REST_GAMES))
 }
 FADE_KS <- c(1, 2, 4, 8, 16)
-stageB_smooth <- function(pre, D = G, seas = SEAS) {
+HOME_TERMS_ON <- isTRUE(getOption("home_terms", TRUE))
+source(file.path(PROJ_ROOT, "R", "_home_terms.R"))
+G <- bind_cols(G, as_tibble(home_terms(G$game_id)))
+TERM_LAM <- c(0, 30, 100, 300, 1000, 3000, 1e4, 1e5)    # ridge on the terms (scaled to sd 1), by inner LOSO squared error
+# terms: columns of D added at the game level; K is picked on the blend without them (as tested in R/96-97).
+# The prediction leaves out the home constant (same for every game within a season, apart from neutral sites).
+stageB_smooth <- function(pre, D = G, seas = SEAS, terms = if (HOME_TERMS_ON) HOME_TERMS else character(0), coefs = FALSE) {
   X_of <- function(K) { h <- K / (K + D$n); cbind(pre = pre, pre_h = pre * h, xepa = D$xepa, xepa_h = D$xepa * h, qbv = D$qbv, qbc = D$qbc, home = D$home) }
-  pred <- numeric(nrow(D))
-  for (s in seas) { tr <- D$season != s
+  np <- length(terms); sdt <- if (np) map_dbl(terms, \(v) sd(D[[v]])) else numeric(0)
+  XT <- if (np) sapply(seq_len(np), \(j) as.numeric(D[[terms[j]]]) / sdt[j]) else NULL; if (np) colnames(XT) <- terms
+  pred <- numeric(nrow(D)); CF <- list()
+  for (s in seas) { tr <- D$season != s; te <- D$season == s
     inner <- map_dbl(FADE_KS, function(K) { X <- X_of(K); mean(map_dbl(setdiff(seas, s), function(i) {
       a <- tr & D$season != i; b <- D$season == i; cf <- lm.fit(X[a, ], D$margin[a])$coefficients; cor(X[b, ] %*% cf, D$margin[b]) })) })
-    X <- X_of(FADE_KS[which.max(inner)]); cf <- lm.fit(X[tr, ], D$margin[tr])$coefficients; te <- D$season == s
-    pred[te] <- X[te, colnames(X) != "home"] %*% cf[colnames(X) != "home"] }
-  pred
+    K <- FADE_KS[which.max(inner)]; X <- X_of(K); lam <- 0
+    if (!np) cf <- lm.fit(X[tr, ], D$margin[tr])$coefficients else {
+      X <- cbind(X, XT); pen <- c(rep(0, ncol(X) - np), rep(1, np))
+      XX <- map(split(which(tr), D$season[tr]), \(i) list(A = crossprod(X[i, ]), b = crossprod(X[i, ], D$margin[i])))
+      A <- reduce(map(XX, "A"), `+`); b <- reduce(map(XX, "b"), `+`); fit <- \(A, b, l) as.vector(solve(A + diag(pen * l), b))
+      mse <- map_dbl(TERM_LAM, \(l) mean(map_dbl(setdiff(seas, s), \(i) { q <- XX[[as.character(i)]]; v <- D$season == i
+        mean((D$margin[v] - X[v, ] %*% fit(A - q$A, b - q$b, l))^2) })))
+      lam <- TERM_LAM[which.min(mse)]; cf <- setNames(fit(A, b, lam), colnames(X)) }
+    k <- colnames(X) != "home"; pred[te] <- X[te, k] %*% cf[k]
+    cp <- cf; if (np) cp[terms] <- cf[terms] / sdt; CF[[as.character(s)]] <- c(K = K, lam = lam, cp) }
+  if (coefs) list(pred = pred, coef = do.call(rbind, CF)) else pred
 }
 
 if (!isTRUE(getOption("preseason_lib"))) {

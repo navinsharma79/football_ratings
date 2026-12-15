@@ -20,6 +20,7 @@
 # Output: data/processed/xepa_sample_features_dev.parquet, xepa_sample_dev.parquet
 # =============================================================================
 
+options(home_terms = FALSE)   # blend without the 2026-12-15 home-field terms, as run
 options(preseason_lib = TRUE)
 source(file.path(Sys.getenv("FOOTBALL_RATINGS_ROOT", "/home/sb/football_ratings"), "R", "46_preseason_last.R"))
 t0 <- Sys.time()
