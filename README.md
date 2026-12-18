@@ -154,4 +154,4 @@ Issues and pull requests are welcome, especially methodology errors and ideas fo
 
 ## License
 
-MIT
+The code is under the [MIT License](LICENSE). Data from nflverse and the other sources above keeps its own terms.
