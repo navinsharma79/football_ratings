@@ -2884,3 +2884,18 @@ rebuild the blend by hand (R/53, 81, 82, 84–86, 88, 92, 96, 97) set it. R/97 a
 
 **Decisions (user, 2026-12-15):** third-down offense pull stays at 0.5. Side tests for VAL look #2 (ask before running): new_oc, d_wr, third-down
 offense pull 0.25, stadium edges (R/97, shrunk).
+
+## Rain and snow (2026-12-15, `R/98_rain.R`)
+
+User: rain should suppress the pass offense and help the pass defense. Weather text, outdoor games 2001–15 (165 with rain falling, 43 snow,
+2,399 dry; forecast-only descriptions left out), team-season offense and defense fixed effects, home, wind and cold held fixed.
+- Rain: pass EPA −0.060 (t −4.1), completion −3.6 pct points (t −6.7), net yards per pass play −0.44 (t −4.5); INT, sacks, air yards no change;
+  pass share −1.2 pct points (t −2.6). Runs: EPA −0.007 (n.s.), fumbles +0.3 pct points (t 1.8). Field goals worse (logit −0.37, t −3.2).
+  Total points −2.9 (se 1.1), and −2.6 (1.05) against the closing total.
+- Snow (43 games): pass EPA −0.041 (n.s.), yards per run +0.34 (t 2.2), total +3.1 (n.s.).
+- Margin: home team vs the spread +0.9 in wet games (se 1.1), no edge. Favorites beat the spread by more when wet (slope +0.59, t 3.2; about 200
+  games, one of many cuts and against the idea that rain levels teams): not used.
+- Size in the ratings: 0.7 rain games per team-season (of those with usable weather text; max 5). A rain game costs each offense about 2.1 points
+  of pass EPA in that game: over a season about −0.13 points per game on offense and +0.13 on defense. Both teams throw in the same rain, so the
+  net rating moves by only 0.04 points per game (sd; max 0.19). Not adopted in xEPA for that reason. It matters more for totals, and for
+  offense or defense ratings read on their own.

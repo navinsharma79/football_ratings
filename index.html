@@ -370,23 +370,28 @@ function loadSeason(season) {
 
         const isRaw  = mode === 'unadjusted';
         const isPred = mode === 'predictive';
+        // Regular-season CSVs (R/05 since 2026-12-06) name the opponent-adjusted columns *_pred_*
+        // and the totals total_pred / total_pred_opt; the with_playoffs CSVs keep the older
+        // *_adj_* / total_descriptive / total_predictive names. Read whichever the file has.
+        const adj = (side) => r[`${side}_pred_epa`] ?? r[`${side}_adj_epa`];
+        const sub = (side, part) => r[`${side}_pred_${part}`] ?? r[`${side}_adj_${part}`];
 
         return {
-          rank:         isRaw  ? r.rank_unadjusted
-                      : isPred ? r.rank_predictive
-                      :          r.rank_descriptive,
+          rank:         isRaw  ? (r.rank_raw ?? r.rank_unadjusted)
+                      : isPred ? (r.rank_pred_opt ?? r.rank_predictive)
+                      :          (r.rank_pred ?? r.rank_descriptive),
           team:         r.team,
           record:       `${wins}-${losses}`,
           total:        isRaw  ? r.total_raw
-                      : isPred ? r.total_predictive
-                      :          r.total_descriptive,
-          off_adj_epa:  isRaw ? r.off_epa_raw  : r.off_adj_epa,
-          off_adj_pass: isRaw ? r.off_pass_raw : r.off_adj_pass,
-          off_adj_rush: isRaw ? r.off_rush_raw : r.off_adj_rush,
-          def_adj_epa:  isRaw ? r.def_epa_raw  : r.def_adj_epa,
-          def_adj_pass: isRaw ? r.def_pass_raw : r.def_adj_pass,
-          def_adj_rush: isRaw ? r.def_rush_raw : r.def_adj_rush,
-          st_adj_epa:   isRaw ? r.st_epa_raw   : r.st_adj_epa,
+                      : isPred ? (r.total_pred_opt ?? r.total_predictive)
+                      :          (r.total_pred ?? r.total_descriptive),
+          off_adj_epa:  isRaw ? r.off_epa_raw  : adj('off'),
+          off_adj_pass: isRaw ? r.off_pass_raw : sub('off', 'pass'),
+          off_adj_rush: isRaw ? r.off_rush_raw : sub('off', 'rush'),
+          def_adj_epa:  isRaw ? r.def_epa_raw  : adj('def'),
+          def_adj_pass: isRaw ? r.def_pass_raw : sub('def', 'pass'),
+          def_adj_rush: isRaw ? r.def_rush_raw : sub('def', 'rush'),
+          st_adj_epa:   isRaw ? r.st_epa_raw   : adj('st'),
         };
       });
       sortCol = 'rank';
