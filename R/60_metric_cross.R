@@ -23,6 +23,14 @@
 #                   by play counts; dvoa_l4_inferred.csv)
 #   W3 next season  full season s → full season s+1, 2001→2002 … 2014→2015;
 #                   DVOA = FO final total DVOA (dvoa_final.csv, DEV seasons only)
+# Game-by-game versions (user, 2026-12-18): the same predictor windows, but the
+#   target is each game in the target window: r between (home rating − away
+#   rating) and the home margin, within season, averaged over seasons (W1: both
+#   directions, averaged within season first). The opponent is then in the
+#   prediction itself, with nothing estimated on the target half. Home field is a
+#   constant shift and drops out of r. Reported with all games and with rest games
+#   (rest_filter_dev.parquet) left out. Paired difference vs plain EPA: mean over
+#   seasons, se = sd of the season differences / sqrt(seasons).
 # Diagnostic only; changes nothing in the model.
 # Output: data/processed/metric_cross_dev.parquet
 # =============================================================================
@@ -110,3 +118,47 @@ cli::cli_h2("Same full season: r between metrics (15 seasons)")
 print(cross(FULL, FULL) |> select(pred, tgt, r) |> mutate(r = round(r, 3)) |> pivot_wider(names_from = tgt, values_from = r) |>
         arrange(match(pred, M)) |> select(pred, any_of(M)), width = 120)
 write_parquet(out, file.path(PROJ_ROOT, "data", "processed", "metric_cross_dev.parquet"))
+
+saveRDS(list(W1 = W1, W2 = W2, W2b = W2b, FULL = FULL, SS = SS, A_IDS = unique(P$game_id[P$inA]), windows = unique(out$window)),
+        file.path(PROJ_ROOT, "data", "processed", "metric_cross_ratings_dev.rds"))   # the game step can be rerun from this alone
+# --- game-by-game versions ------------------------------------------------------------------------------------------
+GM <- read_parquet(file.path(PROJ_ROOT, "data", "raw", "schedules.parquet")) |> as_tibble() |>
+  filter(season %in% DEV_SEASONS, game_type == "REG", !is.na(result)) |> transmute(season, game_id, week, home_team, away_team, hm = result)
+REST <- read_parquet(file.path(PROJ_ROOT, "data", "processed", "rest_filter_dev.parquet")) |> filter(rest) |> pull(game_id) |> unique()
+A_IDS <- unique(P$game_id[P$inA])
+glr <- function(R, games) {                           # R: ratings (season, team, metrics); games: GM rows → r per season and metric
+  m <- intersect(M, names(R))
+  d <- games |> inner_join(R, by = c("season", "home_team" = "team")) |>
+    inner_join(R, by = c("season", "away_team" = "team"), suffix = c(".h", ".a"))
+  key <- paste(R$season, R$team)                      # a team with no rating that season (HOU 2002 in W3) drops out; nothing else may
+  out_g <- !(paste(games$season, games$home_team) %in% key) | !(paste(games$season, games$away_team) %in% key)
+  stopifnot(nrow(d) == sum(!out_g))
+  if (any(out_g)) cat(sprintf("  games left out, a team has no rating: %d (%s)\n", sum(out_g),
+                              paste(unique(paste(games$season, ifelse(paste(games$season, games$home_team) %in% key, games$away_team, games$home_team))[out_g]), collapse = ", ")))
+  map_dfr(m, \(k) { x <- d[[paste0(k, ".h")]] - d[[paste0(k, ".a")]]
+    map_dfr(split(seq_len(nrow(d)), d$season), \(i) tibble(season = d$season[i[1]], pred = k, r = cor(x[i], d$hm[i], use = "complete"),
+                                                            n = sum(!is.na(x[i])))) })
+}
+game_win <- function(lab, drop_rest) {
+  G <- if (drop_rest) GM |> filter(!game_id %in% REST) else GM
+  per <- switch(lab,
+    "W1 split half" = map_dfr(seq_along(SS), \(j) { si <- as.integer(SS[j]); g <- G |> filter(season == si)
+      bind_rows(glr(W1[[j]]$odd, g |> filter(week %% 2 == 0)), glr(W1[[j]]$even, g |> filter(week %% 2 == 1))) |>
+        group_by(season, pred) |> summarise(r = mean(r), n = sum(n), .groups = "drop") }),
+    "W2 late season" = map_dfr(W2, \(w) glr(w$early, G |> filter(season == w$early$season[1], !game_id %in% A_IDS))),
+    "W2 late season, 15 seasons" = map_dfr(W2b, \(w) glr(w$early, G |> filter(season == w$early$season[1], !game_id %in% A_IDS))),
+    "W3 next season" = glr(FULL |> filter(season < max(season)) |> mutate(season = season + 1L), G |> filter(season > min(DEV_SEASONS))))
+  per |> mutate(window = lab, rest_out = drop_rest)
+}
+GW <- expand_grid(lab = unique(out$window), drop_rest = c(FALSE, TRUE)) |> pmap_dfr(game_win)
+ep_r <- GW |> filter(pred == "epa") |> select(window, rest_out, season, r_epa = r)
+GS <- GW |> left_join(ep_r, by = c("window", "rest_out", "season")) |> group_by(window, rest_out, pred) |>
+  summarise(d_epa = mean(r - r_epa), se_d = sd(r - r_epa) / sqrt(n()), r = mean(r), seasons = n(), games = sum(n), .groups = "drop") |>
+  arrange(window, rest_out, match(pred, M))
+cli::cli_h1("Game by game: r(home rating − away rating, home margin), within season, averaged")
+for (w in unique(out$window)) for (ro in c(FALSE, TRUE)) {
+  x <- GS |> filter(window == w, rest_out == ro)
+  cli::cli_h2(sprintf("%s, %s (%d seasons, %d games)", w, if (ro) "rest games out" else "all games", x$seasons[1], max(x$games)))
+  print(x |> transmute(pred, r = round(r, 3), vs_epa = round(d_epa, 4), se = round(se_d, 4)) |> as.data.frame(), row.names = FALSE)
+}
+write_parquet(GW, file.path(PROJ_ROOT, "data", "processed", "metric_cross_games_dev.parquet"))

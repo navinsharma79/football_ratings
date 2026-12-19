@@ -2899,3 +2899,87 @@ User: rain should suppress the pass offense and help the pass defense. Weather t
   of pass EPA in that game: over a season about −0.13 points per game on offense and +0.13 on defense. Both teams throw in the same rain, so the
   net rating moves by only 0.04 points per game (sd; max 0.19). Not adopted in xEPA for that reason. It matters more for totals, and for
   offense or defense ratings read on their own.
+
+## Metric test, game by game (2026-12-18, `R/60_metric_cross.R`; user)
+
+User: the team-level target (mean margin of the other half) is not adjusted for opponents. Added a game-level version of each window: each
+game in the target window is predicted by home rating − away rating (same predictor ratings as before); r with the home margin within
+season, averaged. Opponents are in the prediction, nothing is estimated on the target half; home field is a constant and drops out of r.
+Team-level tables unchanged. HOU 2002 games left out of W3 (no 2001 rating). Paired differences: mean over seasons of the season
+differences, se = sd / sqrt(seasons). Ratings cached in `metric_cross_ratings_dev.rds`, per-season r in `metric_cross_games_dev.parquet`.
+(First summary had a wrong se column, r overwritten by its mean first; redone from the parquet, script fixed.)
+
+Rest games out (all games within ±0.004):
+
+| Window | margin | EPA | wEPA | DVOA | xEPA | xEPA − EPA (se) |
+|---|---|---|---|---|---|---|
+| Split half, 15 seasons (3,798 games) | 0.370 | 0.375 | 0.385 | – | 0.395 | +0.020 (0.010) |
+| Late season, 15 seasons (926) | 0.412 | 0.425 | 0.441 | – | 0.448 | +0.023 (0.016) |
+| Late season, 7 DVOA seasons (428) | 0.409 | 0.424 | 0.437 | 0.429 | 0.443 | +0.019 (0.027) |
+| Next season, 14 pairs (3,534) | 0.247 | 0.256 | 0.253 | 0.263 | 0.265 | +0.008 (0.008) |
+
+- Same order as the team-level test: xEPA > wEPA > plain EPA > margin > ypp. xEPA − wEPA +0.010 (0.007) split half, +0.006 (0.012) late,
+  +0.012 (0.010) next season. xEPA − DVOA +0.015 (0.023) late, +0.001 (0.010) next season (DVOA finals recomputed in 2020: in-sample).
+- Past margin is closer to EPA here than at team level (split half −0.004 vs −0.019). I had expected the team-level test to flatter
+  margin (schedule shared by the halves); it is the other way round. The game-level test is the fairer one for all measures.
+- r is lower than at team level (single games are noisier than 4–8 game averages): compare measures within a test, not across tests.
+
+## Blend vs EPA, DVOA, nfelo and FiveThirtyEight, week by week (2026-12-18, `R/83_dvoa_weekly_compare.R` rerun; user)
+
+Each game predicted from information before it (in-season measures through week w−1); r within season × week bucket, averaged;
+rest games out. Current blend (pass/run/other xEPA, home terms). Added plain EPA (same opponent adjustment and ridge as xEPA) and
+FiveThirtyEight's Elo (data/external/fte/nfl_elo.csv, Wayback copy 2023-04-27; matched 3,295 of 3,295 games, by teams and final
+margin because 538 lists two 2005 games with the other home team): `fte_elo` plain Elo, market-free (week-1 rating = last final
+reverted 1/3 to 1505, exact for all 478 team-seasons); `fte_qb` QB Elo, whose preseason rating is 2/3 Vegas win totals since 1990
+(538 methodology page): market-informed. 538 tuned both on all of history. (A first attempt never ran: the wait loop matched its own
+command line.)
+
+All games, weeks 1–17 (EPA/xEPA have no week 1; their 1–17 value is weeks 2–17):
+
+| | 1 | 2–4 | 5–8 | 9–12 | 13–17 | 1–17 |
+|---|---|---|---|---|---|---|
+| **2003–15** blend | 0.327 | 0.368 | 0.409 | 0.414 | 0.473 | 0.398 |
+| plain EPA | – | 0.255 | 0.334 | 0.376 | 0.443 | 0.352 |
+| 538 Elo (market-free) | 0.291 | 0.350 | 0.373 | 0.394 | 0.444 | 0.370 |
+| 538 QB Elo (market preseason) | 0.338 | 0.388 | 0.386 | 0.406 | 0.460 | 0.396 |
+| closing spread | 0.366 | 0.407 | 0.403 | 0.422 | 0.466 | 0.413 |
+| **2009–15** blend | 0.308 | 0.391 | 0.414 | 0.406 | 0.469 | 0.398 |
+| nfelo | 0.361 | 0.439 | 0.430 | 0.405 | 0.461 | 0.419 |
+| 538 QB Elo | 0.321 | 0.425 | 0.395 | 0.399 | 0.446 | 0.397 |
+
+Blend minus (1–17, 95% CI): EPA +0.064 [+0.042, +0.088]; 538 Elo +0.028 [+0.007, +0.054]; 538 QB Elo +0.002 [−0.013, +0.023];
+spread −0.015 [−0.033, +0.006] (2003–15); nfelo −0.022 [−0.042, +0.004] (2009–15).
+Games with a DVOA table the week before (weeks 2–17, 2,000 games, 2003–15): blend 0.430, DVOA 0.389, xEPA 0.386, EPA 0.377,
+wEPA 0.393, 538 Elo 0.399, 538 QB Elo 0.423, spread 0.438. Blend − DVOA +0.041 [+0.007, +0.070]; xEPA − DVOA −0.003
+[−0.026, +0.022] (was −0.009 before the pass/run/other change); xEPA − EPA +0.009 [−0.014, +0.032].
+Read: the blend clearly beats every market-free benchmark (EPA, DVOA, 538 Elo); it is level with 538's QB Elo, whose preseason is
+mostly the betting market, and behind nfelo and the spread only in weeks 1–4.
+
+## Blend vs DAVE, not DVOA (2026-12-19, `R/83_dvoa_weekly_compare.R`; log `data/processed/logs/83_dvoa_weekly_compare.log`)
+
+User: the blend's FO counterpart is DAVE (preseason projection + DVOA), not total DVOA. R/83 now reads DAVE and
+weighted DVOA (as R/94) and pairs the blend with `fo` = DAVE, else weighted, else total DVOA; xEPA and wEPA stay
+paired with total DVOA (all in-season only). DAVE printed through week 7, so games in weeks 2–8: 584 (529 in
+2009–15; 2–4 only in 2009, 2010, 2012, 2014, 2015). Week in, rest games out, DEV; adopted blend (R/94 had the
+2026-12-12 blend). Other R/83 numbers unchanged.
+
+Games with DAVE, 2009–15:
+
+| | 2–4 | 5–8 |
+|---|---|---|
+| DAVE | 0.121 | 0.382 |
+| total DVOA | 0.159 | 0.354 |
+| blend | 0.281 | 0.416 |
+| 538 QB Elo | 0.335 | 0.390 |
+| nfelo | 0.350 | 0.430 |
+| spread | 0.358 | 0.407 |
+
+- Blend − DAVE: 2–4 +0.161 [+0.059, +0.249]; 5–8 +0.034 [−0.017, +0.084]; 2–8 +0.087 [+0.037, +0.133].
+  All seasons with DAVE (2006–15): 2–8 +0.066 [+0.013, +0.105].
+- DAVE − DVOA: 5–8 +0.028 [+0.005, +0.052]; 2–4 −0.038 (n.s., 153 games). DAVE's preseason part helps only from
+  week 5 on here; in weeks 2–4 it predicts worse than any other rating.
+- Blend − FO forecast (DAVE / weighted / total), DVOA game set, weeks 2–17: 2009–15 +0.056 [+0.028, +0.083]
+  (2–4 +0.161, 5–8 +0.033, 9–12 +0.043, 13–17 +0.016); 2003–15 +0.041 [+0.009, +0.068]. FO forecast − DVOA over
+  weeks 2–17: 0.000 (weighted DVOA ≈ total DVOA after week 8).
+- Read: against FO's own forecast the blend is ahead by about the same margin as against total DVOA (+0.041 both,
+  2003–15); the gain is concentrated in weeks 2–4, where DAVE is weakest.

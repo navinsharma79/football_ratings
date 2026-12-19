@@ -45,18 +45,41 @@ xEPA starts from nflfastR's EPA (expected points added per play) and changes it 
 
 ### Accuracy so far
 
-Correlation between predicted and actual home margin, 2009–2015 regular seasons. Each season is predicted with weights fitted on the other seasons. Games where a team rested its starters are left out.
+How well each measure predicts a team's **future point margin**. The numbers are correlations within each season, averaged over 2001–2015. Both measures are adjusted for opponents, and xEPA's weights are fitted without the season being predicted.
 
-| Weeks | This model | nfelo |
+| Prediction | Plain EPA | xEPA | Gain |
+|---|---|---|---|
+| Odd weeks → even weeks, and the reverse | 0.533 | 0.562 | +0.029 |
+| First 12–13 games → last 4 games | 0.476 | 0.506 | +0.030 |
+| One season → the next | 0.409 | 0.424 | +0.015 |
+
+Design choices were made on these same seasons, so expect somewhat smaller gains on new ones.
+
+The weekly blend (preseason rating, xEPA, quarterback and home-field terms) against other public ratings. Each game is predicted only from information available before it. The numbers are correlations with the home team's margin, within each season and part of the season, averaged over 2009–2015 (the seasons with nfelo data). Regular season only; games where a team rested its starters are left out.
+
+| Rating | Uses betting-market information | Week 1 | Weeks 2–4 | 5–8 | 9–12 | 13–17 | Season |
+|---|---|---|---|---|---|---|---|
+| **Blend (this project)** | No | 0.308 | 0.391 | 0.414 | 0.406 | 0.469 | **0.398** |
+| xEPA alone | No | – | 0.292 | 0.332 | 0.383 | 0.462 | 0.367 |
+| Plain EPA | No | – | 0.265 | 0.333 | 0.343 | 0.446 | 0.347 |
+| FiveThirtyEight Elo | No | 0.255 | 0.406 | 0.363 | 0.386 | 0.432 | 0.368 |
+| FiveThirtyEight QB Elo | Preseason (Vegas win totals) | 0.321 | 0.425 | 0.395 | 0.399 | 0.446 | 0.397 |
+| nfelo | Not confirmed | 0.361 | 0.439 | 0.430 | 0.405 | 0.461 | 0.419 |
+| Closing spread | Yes | 0.386 | 0.421 | 0.407 | 0.416 | 0.466 | 0.419 |
+
+xEPA and plain EPA have no week-1 value, so their season figure covers weeks 2–17.
+
+Football Outsiders' forecast, DAVE (its preseason projection blended with DVOA), was published only through week 7, and in 2009–2015 for 5 seasons in weeks 2–4 and all 7 in weeks 5–8. On those games:
+
+| Rating | Weeks 2–4 | Weeks 5–8 |
 |---|---|---|
-| 1 | 0.308 | 0.361 |
-| 2–4 | 0.391 | 0.439 |
-| 5–8 | 0.414 | 0.430 |
-| 9–12 | 0.406 | 0.405 |
-| 13–17 | 0.469 | 0.461 |
-| **All** | **0.398** | **0.419** |
+| **Blend** | **0.281** | **0.416** |
+| DAVE | 0.121 | 0.382 |
+| DVOA | 0.159 | 0.354 |
+| nfelo | 0.350 | 0.430 |
+| Closing spread | 0.358 | 0.407 |
 
-The model does not beat nfelo yet: the gap is all in weeks 1–8. Design choices were made on these same seasons, so expect somewhat lower numbers on new ones.
+Over weeks 2–17, scored against FO's own forecast at each point (DAVE while published, then weighted DVOA), the blend is ahead by +0.056 (95% interval +0.028 to +0.083). It beats the ratings that use no market information. It is level with FiveThirtyEight's QB Elo, and behind nfelo and the closing spread, mainly in weeks 1–4. FiveThirtyEight and nfelo were also tuned on these seasons.
 
 ### How it is tested
 
