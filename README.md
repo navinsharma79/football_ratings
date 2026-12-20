@@ -84,6 +84,23 @@ Football Outsiders' forecast, DAVE (its preseason projection blended with DVOA),
 
 The blend's miss is 0.37 points smaller than DAVE's (0.12 to 0.63). Over weeks 2–17, against FO's own forecast at each point (DAVE while published, then weighted DVOA), it is 0.20 points smaller (2003–2015, 2,000 games; 0.06 to 0.35). FiveThirtyEight and nfelo were also tuned on these seasons.
 
+**Preseason ratings.** Each team's rating as it stood before week 1, scored two ways: on week-1 games, and held fixed (never updated) over all of weeks 1–17, which gives about 16 times as many games. Our quarterback term is fixed at each team's week-1 starter, as FiveThirtyEight's is. RMSE in points, 2003–2015:
+
+| Preseason rating | Uses betting-market information | Week 1 | Held fixed, weeks 1–17 |
+|---|---|---|---|
+| Home field only | – | 13.92 | 15.03 |
+| **This project** | No | **13.26** | **14.40** |
+| This project without the quarterback term | No | 13.24 | 14.49 |
+| Last season's xEPA | No | 13.38 | 14.54 |
+| Last season's point margin | No | 13.60 | 14.58 |
+| FiveThirtyEight Elo | No | 13.38 | 14.48 |
+| FiveThirtyEight QB Elo | Yes (Vegas win totals) | 13.22 | 14.30 |
+| Closing spread | Yes | 12.93 | – |
+
+208 week-1 games and 3,295 games held fixed. nfelo covers only 2009–2015, where it scores 12.44 in week 1 and 14.38 held fixed, against 12.56 and 14.46 for this project (neither gap significant).
+
+Held fixed over the season, this project's preseason rating misses by less than every rating without market information: 0.08 points less than FiveThirtyEight Elo (95% interval 0.00 to 0.17), 0.14 less than last season's xEPA and 0.18 less than last season's margin. It is 0.10 points behind FiveThirtyEight's QB Elo (0.02 to 0.17), mostly in weeks 2–4. Week 1 alone is too few games to separate the preseason ratings from each other; only the closing spread is clearly better there, by 0.33 points (0.01 to 0.65).
+
 ### How it is tested
 
 | Set | Seasons | Use |
