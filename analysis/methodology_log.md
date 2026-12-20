@@ -3072,3 +3072,40 @@ Read: our preseason rating is the best market-free one (ahead of 538 Elo, last s
 xEPA) and about 0.1 points behind the market-informed preseason ratings (538 QB Elo, nfelo) over a season, most of
 it in weeks 2–4; the closing spread is 0.33 ahead in week 1. Week 1 alone (208 games) cannot separate the
 preseason ratings from each other; only the spread stands out.
+
+## xEPA drop-one test (2026-12-20, `R/101_xepa_drop_one.R`; log `data/processed/logs/101_xepa_drop_one.log`)
+
+User: lay out each xEPA adjustment's impact (walkthrough doc). The last ablation (R/32, 2026-12-07) predates the
+third-down pull, inside-10 scale, game script, blocked kicks and the play-type opponent adjustment. Each variant drops
+one piece of the adopted xEPA; weights refit (nested LOSO, R/_variant_lib.R). Scored on: full-season view A r
+(XEPA_R's 0.4265), weekly xEPA alone weeks 2–17 RMSE, the preseason rating (s−1, s−2 rebuilt from the variant, stage A
+refit) on week 1, and the adopted blend (stageB_smooth) refit with both, weeks 1–17, 2003–15, 3,295 games. QB terms
+fixed. Checks: base reproduces XEPA_R (max diff 9e-15), the adopted p_xepa / p2_tot (1e-14), G$xepa (r 1.000000) and
+the adopted blend (1e-13).
+
+Worth of each piece (positive = it helps): blend = RMSE without − with, points [95%]; r = full-season r with − without.
+
+| piece | blend | r | weekly xEPA alone |
+|---|---|---|---|
+| fumble recovery | +0.010 [−0.010, +0.031] | +0.0019 | +0.010 |
+| INT return | −0.002 [−0.014, +0.011] | +0.0037 [−0.0002, +0.0075] | +0.003 |
+| INT model | +0.005 [−0.010, +0.021] | +0.0043 [+0.0001, +0.0084] | −0.001 |
+| sack depth | +0.001 | +0.0007 | +0.001 |
+| FG make probability | 0.000 | +0.0020 | +0.004 |
+| kneels and spikes out | +0.020 [+0.010, +0.030] | +0.0002 | +0.021 [+0.009, +0.032] |
+| third downs | +0.006 [−0.037, +0.046] | −0.0007 [−0.0119, +0.0115] | +0.003 |
+| inside both 10s | +0.005 [−0.010, +0.020] | +0.0006 | +0.007 |
+| game script | +0.006 [−0.003, +0.016] | +0.0005 | +0.018 [+0.006, +0.029] |
+| blocked kicks | +0.002 | +0.0021 | +0.002 |
+| opp. adjustment by play type | −0.001 [−0.015, +0.013] | +0.0004 | +0.015 [−0.004, +0.034] |
+| sack column | 0.000 | 0.0000 | 0.000 |
+| incd column | +0.010 [+0.001, +0.020] | +0.0036 [+0.0012, +0.0060] | +0.015 [+0.005, +0.025] |
+| all ten play-value pieces | +0.044 [−0.015, +0.097] | +0.0139 [−0.0003, +0.0308] | +0.044 [−0.027, +0.117] |
+
+All ten off: preseason week 1 +0.067 [−0.071, +0.200]; the single pieces sum to about +0.053 on the blend, so the
+effects are close to additive. Blend by part of the season (all ten off): week 1 +0.081, 2–4 +0.018, 5–8 −0.064,
+9–12 +0.088, 13–17 +0.095.
+Read: no single piece is worth more than 0.02 points; only kneels (blend, weekly), game script (weekly), the INT model
+(full-season r) and the incd column (all three) clear zero. The sack column adds nothing (weight +0.5) and could be
+dropped for simplicity; the play-type split adds nothing to the blend. No change made: adoption calls are the user's.
+Doc: walkthrough Step 1 table got a "Worth" column; Steps 2 and 3 got the play-type and column results.
