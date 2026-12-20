@@ -3033,3 +3033,42 @@ not in points calibrated per week bucket on the other seasons (`R/_points_scorer
 Reported alongside: game-weighted r and the week-bucket breakdown. The equal-weight cell-average r (R/46 scorer)
 stays in the DEV scripts for continuity but is no longer the headline. README comparison tables switched to RMSE.
 For VAL the calibration lines are fit on DEV (2001–15) and frozen with the model, not refit on VAL.
+
+## Preseason ratings compared (2026-12-20, `R/100_preseason_compare.R`; log `data/processed/logs/100_preseason_compare.log`)
+
+User: how do our preseason ratings compare with market and non-market ones; how well do they predict week 1?
+Team ratings fixed before week 1, home − away, scored by RMSE in points (R/_points_scorer.R; each calibrated with
+home on the other seasons; spread as quoted). Test 1: week-1 games. Test 2: the same rating never updated, all games
+weeks 1–17 (bigger sample). Rest games out, DEV. Ours: stage A (s−1 xEPA, s−2, qbp) with qbp frozen at each
+team's week-1 starter. First run used the game-day qbp (the game's actual starter: 22% of team-games differ from
+week 1), which flattered ours in test 2; R/74 now also writes team-side QB terms (rerun with tag _tg: game terms
+identical to the adopted file, max diff 0), and the game-day version is kept as `ours_gameqb` for reference.
+
+RMSE (points), 2003–15 (week 1: 208 games; season: 3,295):
+
+| | market? | week 1 | held fixed, weeks 1–17 |
+|---|---|---|---|
+| home field only | – | 13.92 | 15.03 |
+| ours | no | 13.26 | 14.40 |
+| ours without QB projection | no | 13.24 | 14.49 |
+| last season's xEPA | no | 13.38 | 14.54 |
+| last season's margin per game | no | 13.60 | 14.58 |
+| 538 Elo | no | 13.38 | 14.48 |
+| 538 QB Elo | win totals | 13.22 | 14.30 |
+| closing spread | yes | 12.93 | – |
+
+2009–15 (112 / 1,781 games): ours 12.56 / 14.46; nfelo 12.44 / 14.38; 538 QB 12.57 / 14.34; spread 12.22 (week 1).
+Ours minus (2003–15) [95%]:
+- Week 1: 538 Elo −0.12 [−0.42, +0.17]; last margin −0.34 [−0.67, −0.01]; last xEPA −0.12 (n.s.); 538 QB +0.04
+  [−0.20, +0.28]; spread +0.33 [+0.01, +0.65]; nfelo (2009–15) +0.11 [−0.25, +0.47]. Our week-1 blend (adds the
+  home-field terms) = ours (0.00).
+- Held fixed: 538 Elo −0.08 [−0.17, −0.00]; last xEPA −0.14 [−0.20, −0.06]; last margin −0.18 [−0.26, −0.09];
+  538 QB +0.10 [+0.02, +0.17] (weeks 2–4 +0.32 [+0.12, +0.53]); nfelo (2009–15) +0.07 [−0.04, +0.19].
+- QB projection: week 1 +0.02 (no help), held fixed −0.08 [−0.14, −0.03]. Game-day starter instead of the week-1
+  starter: −0.14 [−0.20, −0.07], mostly weeks 13–17 (15.27 → 14.97).
+- 538 QB Elo − 538 Elo (what the market win totals add to the same Elo): week 1 −0.16 (n.s.), held fixed −0.18
+  [−0.24, −0.12].
+Read: our preseason rating is the best market-free one (ahead of 538 Elo, last season's margin and last season's
+xEPA) and about 0.1 points behind the market-informed preseason ratings (538 QB Elo, nfelo) over a season, most of
+it in weeks 2–4; the closing spread is 0.33 ahead in week 1. Week 1 alone (208 games) cannot separate the
+preseason ratings from each other; only the spread stands out.

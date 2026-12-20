@@ -182,6 +182,10 @@ cat(sprintf("Game terms: %d games; starters without a prior %d; sd qbv_x %.2f, s
 write_parquet(PR, file.path(PROC, paste0("qb_model_x_prior_dev", getOption("qb_model_x_tag", ""), ".parquet")))
 write_parquet(IR, file.path(PROC, paste0("qb_model_x_inseason_dev", getOption("qb_model_x_tag", ""), ".parquet")))
 write_parquet(GX, file.path(PROC, paste0("qb_model_x_games_dev", getOption("qb_model_x_tag", ""), ".parquet")))
+# team-side values per game (added 2026-12-20 for R/100: each team's QB term frozen at its week-1 starter)
+write_parquet(bind_rows(GS |> transmute(game_id, season, week, team = home_team, qb = st_of(game_id, home_team), qbp = h$qbp),
+                        GS |> transmute(game_id, season, week, team = away_team, qb = st_of(game_id, away_team), qbp = a$qbp)),
+              file.path(PROC, paste0("qb_model_x_teamgames_dev", getOption("qb_model_x_tag", ""), ".parquet")))
 cli::cli_alert_success("Wrote qb_model_x prior / inseason / games")
 }
 
