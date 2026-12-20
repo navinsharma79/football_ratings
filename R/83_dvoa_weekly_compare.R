@@ -33,6 +33,11 @@
 #     fo    FO's forecast at the time: DAVE, else weighted DVOA, else total DVOA
 #   The blend is paired with fo on the DVOA game set and with dave on the games
 #   where DAVE exists. xEPA and wEPA stay paired with total DVOA (in-season only).
+# 2026-12-19 (user: score by points error and game-weighted r): every table is
+#   also scored with R/_points_scorer.R: RMSE in points (each method calibrated
+#   to a home margin per week bucket, LOSO; the closing spread also as quoted)
+#   and r within season × bucket weighted by games, so every game counts once.
+#   Tables: points_scores_dev.parquet.
 # Output: data/processed/dvoa_weekly_compare_dev.parquet
 # =============================================================================
 
@@ -112,4 +117,34 @@ for (lab in c("2009–15", "2003–15")) {
 }
 cli::cli_h2("Weight on DVOA (percentage points) when added, all seasons with DVOA")
 for (x in c("xepa", "blend")) print(round(lm(margin ~ G[[x]] + dvoa, data = G)$coefficients, 3))
+# ---- game-weighted scoring: RMSE in points and game-weighted r ----
+source(file.path(PROJ_ROOT, "R", "_points_scorer.R"))
+PTS <- list()
+pts_section <- function(D, title, methods, pairs, nf_only = character(0)) {
+  scp <- make_scorer_pts(D |> mutate(spread_quoted = spread_line))
+  for (lab in c("2009–15", "all seasons")) {
+    keep <- if (lab == "2009–15") nf_seasons else \(d) TRUE
+    ms <- if (lab == "2009–15") methods else setdiff(methods, nf_only)
+    cli::cli_h2("{title}, {lab}: RMSE (points) and game-weighted r")
+    tab <- map_dfr(ms, \(m) scp$summ(m, keep, m))
+    cat("RMSE, points (lower is better)\n"); print(scp$wide(tab, "rmse"), n = Inf, width = 200)
+    cat("game-weighted r\n"); print(scp$wide(tab, "r_w") |> filter(method != "home_only"), n = Inf, width = 200)
+    cat("games\n"); print(tab |> select(method, bucket, games) |> pivot_wider(names_from = bucket, values_from = games), n = Inf, width = 200)
+    pr <- map_dfr(pairs, \(ab) if (lab != "2009–15" && any(ab %in% nf_only)) NULL else scp$pair(ab[1], ab[2], keep))
+    cat("paired: a − b (RMSE: negative = a better; r: positive = a better), 95% intervals\n")
+    print(pr |> filter(bucket %in% c("1", "2-4", "5-8", "9-12", "13-17", "2-17", "1-17")) |>
+            mutate(across(c(d_rmse, rmse_lo, rmse_hi), \(x) round(x, 3)), across(c(d_rw, rw_lo, rw_hi), \(x) round(x, 4))), n = Inf, width = 200)
+    PTS[[paste(title, lab)]] <<- bind_rows(tab |> mutate(kind = "level"), pr |> mutate(kind = "pair")) |> mutate(set = title, seasons = lab)
+  }
+}
+G0p <- G0 |> mutate(across(c(epa, xepa, wepa), \(x) if_else(week == 1, NA_real_, x)))   # 0 in week 1: no games yet
+pts_section(G0p, "All games, weeks 1–17", c("home_only", "blend", "xepa", "epa", "fte_elo", "fte_qb", "nfelo_live", "spread_line", "spread_quoted"),
+            list(c("blend", "epa"), c("xepa", "epa"), c("blend", "fte_elo"), c("blend", "fte_qb"), c("blend", "nfelo_live"), c("blend", "spread_line"), c("blend", "spread_quoted")),
+            nf_only = "nfelo_live")
+pts_section(G, "Games with DVOA, weeks 2–17", c("home_only", "blend", "fo", "dvoa", "xepa", "wepa", "epa", "fte_elo", "fte_qb", "nfelo_live", "spread_line"),
+            list(c("blend", "fo"), c("blend", "dvoa"), c("fo", "dvoa"), c("xepa", "dvoa"), c("xepa", "wepa"), c("xepa", "epa"), c("blend", "epa"), c("blend", "fte_elo"),
+                 c("blend", "fte_qb"), c("blend", "nfelo_live"), c("blend", "spread_line")), nf_only = "nfelo_live")
+pts_section(GD, "Games with DAVE, weeks 2–8", c("home_only", "blend", "dave", "dvoa", "fte_qb", "nfelo_live", "spread_line"),
+            list(c("blend", "dave"), c("dave", "dvoa"), c("fte_qb", "dave"), c("nfelo_live", "dave"), c("blend", "nfelo_live")), nf_only = "nfelo_live")
+write_parquet(bind_rows(PTS), file.path(PROJ_ROOT, "data", "processed", "points_scores_dev.parquet"))
 write_parquet(G |> select(game_id, season, week, bucket, margin, all_of(M), dave, wei, spread_line, nfelo_live), file.path(PROJ_ROOT, "data", "processed", "dvoa_weekly_compare_dev.parquet"))

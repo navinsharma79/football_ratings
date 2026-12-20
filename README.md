@@ -55,31 +55,34 @@ How well each measure predicts a team's **future point margin**. The numbers are
 
 Design choices were made on these same seasons, so expect somewhat smaller gains on new ones.
 
-The weekly blend (preseason rating, xEPA, quarterback and home-field terms) against other public ratings. Each game is predicted only from information available before it. The numbers are correlations with the home team's margin, within each season and part of the season, averaged over 2009–2015 (the seasons with nfelo data). Regular season only; games where a team rested its starters are left out.
+The weekly blend (preseason rating, xEPA, quarterback and home-field terms) against other public ratings. Each game is predicted only from information available before it. The measure is **RMSE in points**: the typical miss on the home team's final margin, with every game counted once. Ratings that are not in points (DVOA, EPA) are first converted to a predicted margin by a straight line fitted on the other seasons, separately for each part of the season; the closing spread is used as quoted. Regular season, 2009–2015 (the seasons with nfelo data); games where a team rested its starters are left out. Lower is better.
 
 | Rating | Uses betting-market information | Week 1 | Weeks 2–4 | 5–8 | 9–12 | 13–17 | Season |
 |---|---|---|---|---|---|---|---|
-| **Blend (this project)** | No | 0.308 | 0.391 | 0.414 | 0.406 | 0.469 | **0.398** |
-| xEPA alone | No | – | 0.292 | 0.332 | 0.383 | 0.462 | 0.367 |
-| Plain EPA | No | – | 0.265 | 0.333 | 0.343 | 0.446 | 0.347 |
-| FiveThirtyEight Elo | No | 0.255 | 0.406 | 0.363 | 0.386 | 0.432 | 0.368 |
-| FiveThirtyEight QB Elo | Preseason (Vegas win totals) | 0.321 | 0.425 | 0.395 | 0.399 | 0.446 | 0.397 |
-| nfelo | Not confirmed | 0.361 | 0.439 | 0.430 | 0.405 | 0.461 | 0.419 |
-| Closing spread | Yes | 0.386 | 0.421 | 0.407 | 0.416 | 0.466 | 0.419 |
+| Home field only | – | 13.14 | 14.74 | 15.48 | 14.63 | 16.07 | 15.21 |
+| **Blend (this project)** | No | 12.68 | 13.65 | 14.02 | 13.31 | 14.25 | **13.78** |
+| xEPA alone | No | – | 14.21 | 14.52 | 13.49 | 14.30 | 14.14 |
+| Plain EPA | No | – | 14.37 | 14.55 | 13.73 | 14.43 | 14.28 |
+| FiveThirtyEight Elo | No | 12.77 | 13.55 | 14.37 | 13.49 | 14.50 | 13.97 |
+| FiveThirtyEight QB Elo | Preseason (Vegas win totals) | 12.59 | 13.42 | 14.15 | 13.39 | 14.39 | 13.83 |
+| nfelo | Not confirmed | 12.50 | 13.31 | 13.95 | 13.37 | 14.30 | 13.73 |
+| Closing spread | Yes | 12.22 | 13.43 | 14.04 | 13.29 | 14.26 | 13.72 |
 
-xEPA and plain EPA have no week-1 value, so their season figure covers weeks 2–17.
+1,781 games (112, 326, 389, 405 and 549 by part of the season). xEPA and plain EPA have no week-1 value, so their season figure covers weeks 2–17 (the blend's is 13.86 over the same games).
 
-Football Outsiders' forecast, DAVE (its preseason projection blended with DVOA), was published only through week 7, and in 2009–2015 for 5 seasons in weeks 2–4 and all 7 in weeks 5–8. On those games:
+Over the season the blend's miss is 0.42 points smaller than plain EPA's (95% interval 0.25 to 0.59) and 0.19 smaller than FiveThirtyEight Elo's (0.04 to 0.34). It is level with FiveThirtyEight's QB Elo (0.04 smaller, not significant) and 0.06 points behind nfelo and the closing spread (not significant). That gap is in weeks 1–4; from week 5 on the blend is within 0.07 points of both. The same comparison as a correlation (within each season and part of the season, weighted by games): blend 0.420, FiveThirtyEight QB Elo 0.414, nfelo 0.432, closing spread 0.429, FiveThirtyEight Elo 0.392.
 
-| Rating | Weeks 2–4 | Weeks 5–8 |
-|---|---|---|
-| **Blend** | **0.281** | **0.416** |
-| DAVE | 0.121 | 0.382 |
-| DVOA | 0.159 | 0.354 |
-| nfelo | 0.350 | 0.430 |
-| Closing spread | 0.358 | 0.407 |
+Football Outsiders' forecast, DAVE (its preseason projection blended with DVOA), was published only through week 7, and in 2009–2015 for 5 seasons in weeks 2–4 and all 7 in weeks 5–8. RMSE in points on those 529 games:
 
-Over weeks 2–17, scored against FO's own forecast at each point (DAVE while published, then weighted DVOA), the blend is ahead by +0.056 (95% interval +0.028 to +0.083). It beats the ratings that use no market information. It is level with FiveThirtyEight's QB Elo, and behind nfelo and the closing spread, mainly in weeks 1–4. FiveThirtyEight and nfelo were also tuned on these seasons.
+| Rating | Weeks 2–4 | Weeks 5–8 | Weeks 2–8 |
+|---|---|---|---|
+| **Blend** | **14.37** | **14.11** | **14.19** |
+| DAVE | 15.02 | 14.36 | 14.56 |
+| DVOA | 15.27 | 14.51 | 14.73 |
+| nfelo | 14.04 | 14.04 | 14.04 |
+| Closing spread | 14.08 | 14.19 | 14.15 |
+
+The blend's miss is 0.37 points smaller than DAVE's (0.12 to 0.63). Over weeks 2–17, against FO's own forecast at each point (DAVE while published, then weighted DVOA), it is 0.20 points smaller (2003–2015, 2,000 games; 0.06 to 0.35). FiveThirtyEight and nfelo were also tuned on these seasons.
 
 ### How it is tested
 
@@ -90,6 +93,8 @@ Over weeks 2–17, scored against FO's own forecast at each point (DAVE while pu
 | Test | 2021–2026 | Locked, to be scored once at the end |
 
 The published ratings and an early version of the validation used 2021–2025, so that part of the test set is not completely unseen.
+
+Game predictions are scored by RMSE in points over all regular-season games, each game counted once, with a game-weighted correlation alongside. Validation and test use the same measure.
 
 ### Tested and not adopted
 

@@ -2983,3 +2983,53 @@ Games with DAVE, 2009–15:
   weeks 2–17: 0.000 (weighted DVOA ≈ total DVOA after week 8).
 - Read: against FO's own forecast the blend is ahead by about the same margin as against total DVOA (+0.041 both,
   2003–15); the gain is concentrated in weeks 2–4, where DAVE is weakest.
+
+## Game-weighted scoring: RMSE in points and game-weighted r (2026-12-19, `R/_points_scorer.R`, R/83; log `data/processed/logs/83_dvoa_weekly_compare.log`, tables `points_scores_dev.parquet`)
+
+User (checking 2014 by hand, R/99): the R/46 scorer averages r over season × week-bucket cells with equal weight, so
+week 1 (16 games) counts as much as weeks 13–17 (~78). Proposed instead: every game counts once. New scorer:
+- RMSE in points: each method calibrated to a home margin, margin ~ 0 + home + x, per week bucket, fit on the other
+  seasons of the same game set (LOSO; neutral sites get no home edge). Closing spread also scored as quoted.
+- Game-weighted r: r within season × bucket, averaged with weights = games per cell.
+- Paired bootstrap, games resampled within cells, same draws for all methods (1000).
+Same picture as the equal-weight scorer; no ordering changes.
+
+All games, 2009–15 (1,781 games; EPA/xEPA weeks 2–17, 1,669):
+
+| | RMSE 1–17 | RMSE 2–17 | r_w 1–17 | r_w 2–17 |
+|---|---|---|---|---|
+| home field only | 15.2 | 15.3 | – | – |
+| blend | 13.8 | 13.9 | 0.420 | 0.427 |
+| xEPA | – | 14.1 | – | 0.381 |
+| plain EPA | – | 14.3 | – | 0.360 |
+| 538 Elo | 14.0 | 14.0 | 0.392 | 0.401 |
+| 538 QB Elo | 13.8 | 13.9 | 0.414 | 0.420 |
+| nfelo | 13.7 | 13.8 | 0.432 | 0.437 |
+| closing spread (as quoted) | 13.7 | 13.8 | 0.429 | 0.432 |
+
+Blend − other, RMSE (points; negative = blend better) [95%]: EPA (2–17) −0.42 [−0.59, −0.25]; 538 Elo −0.19
+[−0.34, −0.04]; 538 QB −0.04 [−0.18, +0.08]; nfelo +0.06 [−0.06, +0.19]; spread as quoted +0.06 [−0.06, +0.19].
+Weeks 2–4: vs nfelo +0.34 [+0.01, +0.66], vs spread +0.22 (n.s.); from week 5 on, within ±0.07 of both.
+xEPA − EPA (2–17): −0.14 [−0.24, −0.03]; r_w +0.020.
+2003–15 (3,295 games): blend 13.6, spread 13.6, 538 QB 13.7, 538 Elo 13.8; blend − spread +0.07 [−0.02, +0.17],
+− 538 QB −0.05 (n.s.), − 538 Elo −0.19 [−0.29, −0.08], − EPA (2–17) −0.36 [−0.47, −0.24].
+
+DVOA game set, weeks 2–17, 2003–15 (2,000 games): RMSE blend 13.8, FO forecast 14.0, DVOA 14.0, xEPA 14.0.
+Blend − FO forecast −0.20 [−0.35, −0.06] (r_w +0.032 [+0.009, +0.053]); blend − DVOA −0.25 [−0.40, −0.11];
+xEPA − DVOA −0.03 [−0.14, +0.07]; FO forecast − DVOA −0.05 (n.s.).
+DAVE game set, weeks 2–8, 2009–15 (529 games): RMSE blend 14.2, DAVE 14.6, DVOA 14.7, nfelo 14.0. Blend − DAVE
+−0.37 [−0.63, −0.12] (weeks 2–4 −0.66 [−1.15, −0.25]); blend − nfelo +0.15 (n.s.). Game-weighted r of DAVE in
+weeks 2–4 is 0.181 (equal-weight 0.121: two small-cell seasons were very low).
+
+Read: in points, the blend is 1.4 points better than home field alone (15.2 → 13.8) and within 0.06 points of nfelo
+and the closing spread over a full season; the gap is in weeks 1–4. Against market-free ratings it is ahead by
+0.2 (538 Elo, FO's forecast) to 0.4 points (plain EPA). Which scorer becomes the headline is the user's decision.
+
+## Decision: RMSE in points is the scoring measure (2026-12-20)
+
+User: "switch the README to RMSE and adopt it for VAL". Headline score for game predictions from now on, including
+VAL look #2 and TEST: RMSE in points over all regular-season games (each game once; rest games out), with ratings
+not in points calibrated per week bucket on the other seasons (`R/_points_scorer.R`), closing spread as quoted.
+Reported alongside: game-weighted r and the week-bucket breakdown. The equal-weight cell-average r (R/46 scorer)
+stays in the DEV scripts for continuity but is no longer the headline. README comparison tables switched to RMSE.
+For VAL the calibration lines are fit on DEV (2001–15) and frozen with the model, not refit on VAL.
